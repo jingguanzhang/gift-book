@@ -23,7 +23,12 @@ export function bindKeyboardShortcuts({ isMainVisible, modal, onPrint, onPrevPag
         }
         return;
       }
-      if (e.key === "Enter" && active?.tagName !== "TEXTAREA" && !active?.classList?.contains("gridjs-input")) {
+      if (
+        e.key === "Enter" &&
+        active?.tagName !== "TEXTAREA" &&
+        !active?.classList?.contains("gridjs-input") &&
+        active?.dataset?.ignoreModalEnter === undefined
+      ) {
         e.preventDefault();
         modal.triggerRole("primary");
       }

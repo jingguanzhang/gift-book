@@ -6,6 +6,10 @@ import {
   computeTotals,
   createGiftSnapshot,
   detectDuplicateGift,
+  getEffectiveGuestLevel,
+  getGuestLevelName,
+  guestLevelToRank,
+  rankToGuestLevel,
   searchGiftsByName,
   validateGiftInput,
 } from "../src/domain/gift.js";
@@ -75,6 +79,31 @@ describe("gift 领域规则", () => {
     const snap = createGiftSnapshot(src);
     src.remarkData.gift = "茶";
     assert.equal(snap.remarkData.gift, "酒");
+  });
+
+  it("guestLevel 与排序号 1..100 双向转换与 guest-level-select 一致", () => {
+    assert.equal(guestLevelToRank(0), null);
+    assert.equal(guestLevelToRank(100), 1);
+    assert.equal(getGuestLevelName(100), "排序1");
+    assert.equal(guestLevelToRank(99), 2);
+    assert.equal(guestLevelToRank(1), 100);
+    assert.equal(getGuestLevelName(1), "排序100");
+    assert.equal(guestLevelToRank(-1), null);
+    assert.equal(guestLevelToRank(101), null);
+
+    assert.deepEqual(rankToGuestLevel(""), { valid: true, level: 0 });
+    assert.deepEqual(rankToGuestLevel("  "), { valid: true, level: 0 });
+    assert.deepEqual(rankToGuestLevel(null), { valid: true, level: 0 });
+    assert.deepEqual(rankToGuestLevel("1"), { valid: true, level: 100 });
+    assert.deepEqual(rankToGuestLevel(100), { valid: true, level: 1 });
+    assert.equal(rankToGuestLevel("0").valid, false);
+    assert.equal(rankToGuestLevel("101").valid, false);
+    assert.equal(rankToGuestLevel("1.5").valid, false);
+    assert.equal(rankToGuestLevel("abc").valid, false);
+
+    assert.equal(getEffectiveGuestLevel({ guestLevelWeight: 80, data: { guestLevel: 100 } }), 100);
+    assert.equal(getEffectiveGuestLevel({ guestLevelWeight: 80, data: {} }), 80);
+    assert.equal(getEffectiveGuestLevel({ data: {} }), 0);
   });
 });
 

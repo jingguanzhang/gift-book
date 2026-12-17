@@ -1,5 +1,10 @@
 /* ==================== 打印容器与媒体样式 ==================== */
-body.printing #app-container {
+body.printing {
+  overflow: visible !important;
+}
+
+body.printing #app-container,
+body.printing #modal-container {
   display: none;
 }
 
