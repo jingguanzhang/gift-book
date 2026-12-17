@@ -35,6 +35,7 @@ export function openPrintInitModal({ store, exportService, modal, notify }) {
       <div>
         <span class="block text-sm font-medium text-gray-700 mb-1">PDF渲染方式</span>
         ${engineHtml}
+        <p class="text-xs text-gray-500 mt-1.5">提示：使用“浏览器另存为PDF”时，请在打印弹窗中勾选“背景图形”以显示礼簿背景。</p>
         <div class="mt-3 space-y-2">
           <span class="block text-sm font-medium text-gray-700 mb-1">礼簿附页选项</span>
           <div class="flex gap-2 text-sm flex-wrap text-gray-700">

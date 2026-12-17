@@ -4,20 +4,22 @@
 const TOAST_STYLES = {
   info: { icon: "ri-information-line", bg: "bg-blue-600" },
   success: { icon: "ri-check-line", bg: "bg-green-600" },
+  warning: { icon: "ri-alert-line", bg: "bg-amber-600" },
   error: { icon: "ri-error-warning-line", bg: "themed-button-primary" },
 };
 
 /**
  * @param {string} message
- * @param {"info"|"success"|"error"} [type="info"]
+ * @param {"info"|"success"|"warning"|"error"} [type="info"]
+ * @param {number} [duration=3000]
  */
-export function showToast(message, type = "info") {
+export function showToast(message, type = "info", duration = 3000) {
   const el = document.createElement("div");
   const style = TOAST_STYLES[type] || TOAST_STYLES.info;
-  el.className = `fixed top-5 right-5 flex items-center px-4 py-3 rounded-lg shadow-xl text-white z-[100] transition-all duration-500 ease-in-out opacity-0 -translate-y-full ${style.bg}`;
+  el.className = `fixed top-5 right-5 max-w-md flex items-center px-4 py-3 rounded-lg shadow-xl text-white z-[100] transition-all duration-500 ease-in-out opacity-0 -translate-y-full ${style.bg}`;
 
   const icon = document.createElement("i");
-  icon.className = `${style.icon} text-xl mr-1`;
+  icon.className = `${style.icon} text-xl mr-1.5 shrink-0`;
   const text = document.createElement("span");
   text.textContent = message;
 
@@ -33,5 +35,5 @@ export function showToast(message, type = "info") {
     el.addEventListener("transitionend", () => el.remove(), { once: true });
     // 兜底移除（避免无动画环境残留）
     setTimeout(() => el.remove(), 600);
-  }, 3000);
+  }, duration);
 }

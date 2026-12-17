@@ -26,16 +26,17 @@ export class StyleService {
   }
 
   /**
-   * 加载当前事项已保存的封面/背景图临时 URL（调用方负责释放）
+   * 加载当前事项已保存的封面/背景图临时 URL 及自定义 PDF 字体信息（调用方负责释放图片 URL）
    */
   async loadCurrentAssetUrls() {
     const event = this.store.get("currentEvent");
-    if (!event) return { bgUrl: null, coverUrl: null };
-    const [bgUrl, coverUrl] = await Promise.all([
+    if (!event) return { bgUrl: null, coverUrl: null, customFontName: "" };
+    const [bgUrl, coverUrl, hasFont] = await Promise.all([
       this.assetCache.getBackgroundUrl(event.id),
       event.coverType === "custom" ? this.assetCache.getCoverUrl(event.id) : Promise.resolve(null),
+      this.assetCache.hasPdfFont ? this.assetCache.hasPdfFont(event.id) : Promise.resolve(false),
     ]);
-    return { bgUrl, coverUrl };
+    return { bgUrl, coverUrl, customFontName: hasFont ? event.customPdfFontName || "已上传字体文件" : "" };
   }
 
   /**
@@ -89,6 +90,23 @@ export class StyleService {
         await this.assetCache.deleteCover(event.id);
       }
 
+      // 2.5 自定义 PDF 兜底字体（.ttf / .otf）
+      let nextPdfFontName = event.customPdfFontName || "";
+      let fontPersisted;
+      if (payload.fontFile) {
+        const lowerName = String(payload.fontFile.name || "").toLowerCase();
+        if (!lowerName.endsWith(".ttf") && !lowerName.endsWith(".otf")) {
+          return { ok: false, error: "PDF 兜底字体仅支持 .ttf 或 .otf 格式。" };
+        }
+        const res = await this.assetCache.savePdfFont(event.id, payload.fontFile);
+        if (!res.ok) return { ok: false, error: `PDF 字体：${res.reason}` };
+        nextPdfFontName = payload.fontFile.name || "自定义字体.ttf";
+        fontPersisted = res.persisted;
+      } else if (payload.fontRemoved) {
+        if (this.assetCache.deletePdfFont) await this.assetCache.deletePdfFont(event.id);
+        nextPdfFontName = "";
+      }
+
       // 3. 文字样式 diff（附带已选字体的 fontFamily，供刷新后 CSS 直接生效）
       const familyMap = new Map(this.localFonts.getFamilyMap());
       const prevStyle = event.customStyle || {};
@@ -118,13 +136,14 @@ export class StyleService {
         itemsPerPage: nextItemsPerPage,
         customStyle: nextStyle,
         coverType: nextCoverType,
+        customPdfFontName: nextPdfFontName,
         printOptions: nextPrintOptions,
       };
 
       await this.eventService.persistCurrentEvent(updated);
       this.bus.emit(APP_EVENTS.EVENT_STYLE_CHANGED, { event: updated });
       this.giftService.reconcilePageAfterResize();
-      return { ok: true, event: updated };
+      return { ok: true, event: updated, fontPersisted };
     } catch (error) {
       console.error("[StyleService] 保存样式失败:", error);
       return { ok: false, error: "保存失败，请重试" };

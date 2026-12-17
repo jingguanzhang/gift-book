@@ -21,6 +21,10 @@ export class SpeechService {
     return this.speech.getChineseVoices();
   }
 
+  hasChineseVoices() {
+    return this.getChineseVoices().length > 0;
+  }
+
   onVoicesChanged(callback) {
     this.speech.onVoicesChanged(callback);
   }
@@ -29,10 +33,22 @@ export class SpeechService {
     this.store.setState({ isSpeechEnabled: Boolean(enabled) });
   }
 
-  preview(voiceName) {
-    if (!this.speech.isSupported()) return false;
-    this.speech.speak("张三贺礼五百元整", { voiceName, cancelPrevious: true });
-    return true;
+  /**
+   * 试听指定音色（仍尝试触发播报以兼容延迟加载默认音色的系统，同时返回缺失语音包提示）
+   * @param {string} voiceName
+   * @param {{ onError?: (reason: string) => void }} [options]
+   * @returns {{ ok: boolean, reason?: "unsupported", warning?: string }}
+   */
+  preview(voiceName, { onError } = {}) {
+    if (!this.speech.isSupported()) return { ok: false, reason: "unsupported" };
+    const missingZhVoice = !voiceName && !this.hasChineseVoices();
+    this.speech.speak("张三贺礼五百元整", { voiceName, cancelPrevious: true, onError });
+    return {
+      ok: true,
+      warning: missingZhVoice
+        ? "未检测到系统中文语音包，若无声音请检查操作系统或浏览器的 TTS 语音设置（本项目无需额外安装依赖）。"
+        : undefined,
+    };
   }
 
   speakGift(name, amount) {

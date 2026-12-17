@@ -24,11 +24,11 @@ class ImageCacheStore {
       return { ok: false, reason: "当前环境不支持缓存存储（请使用 localhost / 127.0.0.1 或 HTTPS 访问）。" };
     }
     if (!file) {
-      return { ok: false, reason: "未选择图片文件。" };
+      return { ok: false, reason: "未选择文件。" };
     }
     if (maxSize > 0 && file.size > maxSize) {
       const limitMb = Math.round((maxSize / (1024 * 1024)) * 10) / 10;
-      return { ok: false, reason: `图片体积超过 ${limitMb}MB 限制。` };
+      return { ok: false, reason: `文件体积超过 ${limitMb}MB 限制。` };
     }
 
     try {
@@ -46,7 +46,7 @@ class ImageCacheStore {
       return { ok: true };
     } catch (error) {
       console.error("[ImageCache] 保存失败:", key, error);
-      return { ok: false, reason: "图片保存失败，请检查浏览器存储空间。" };
+      return { ok: false, reason: "文件保存失败，请检查浏览器存储空间。" };
     }
   }
 
@@ -92,10 +92,12 @@ class ImageCacheStore {
   }
 }
 
-/** 事项图片缓存（封面图/背景图，键名与旧版保持一致） */
+/** 事项图片与自定义字体缓存（封面/背景键名与旧版保持一致；字体在非安全上下文回退为会话内存缓存） */
 export class EventAssetCache {
   constructor() {
     this.store = new ImageCacheStore(STORAGE_KEYS.ASSETS_CACHE);
+    /** @type {Map<string|number, Uint8Array>} */
+    this.memoryFonts = new Map();
   }
 
   _coverKey(eventId) {
@@ -104,6 +106,10 @@ export class EventAssetCache {
 
   _bgKey(eventId) {
     return `/event-background-${eventId}`;
+  }
+
+  _fontKey(eventId) {
+    return `/event-pdf-font-${eventId}`;
   }
 
   saveCover(eventId, file) {
@@ -130,8 +136,63 @@ export class EventAssetCache {
     return this.store.delete(this._bgKey(eventId));
   }
 
+  /**
+   * 保存自定义 PDF 兜底字体（.ttf / .otf）；无 CacheStorage 时保留在本次会话内存中
+   * @param {string|number} eventId
+   * @param {File|Blob} file
+   * @returns {Promise<{ ok: boolean, persisted?: boolean, reason?: string }>}
+   */
+  async savePdfFont(eventId, file) {
+    if (!file) return { ok: false, reason: "未选择字体文件。" };
+    if (file.size > CONFIG.MAX_FONT_SIZE) {
+      const limitMb = Math.round((CONFIG.MAX_FONT_SIZE / (1024 * 1024)) * 10) / 10;
+      return { ok: false, reason: `字体文件体积超过 ${limitMb}MB 限制。` };
+    }
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      this.memoryFonts.set(eventId, bytes);
+      if (hasCacheApi()) {
+        const res = await this.store.save(this._fontKey(eventId), file, CONFIG.MAX_FONT_SIZE);
+        if (res.ok) return { ok: true, persisted: true };
+      }
+      return { ok: true, persisted: false };
+    } catch (error) {
+      console.error("[ImageCache] 保存字体失败:", error);
+      return { ok: false, reason: "读取字体文件失败，请重试。" };
+    }
+  }
+
+  /**
+   * 读取自定义 PDF 兜底字体字节
+   * @param {string|number} eventId
+   * @returns {Promise<Uint8Array|null>}
+   */
+  async getPdfFontBytes(eventId) {
+    if (this.memoryFonts.has(eventId)) return this.memoryFonts.get(eventId);
+    const blob = await this.store.getBlob(this._fontKey(eventId));
+    if (!blob) return null;
+    try {
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      this.memoryFonts.set(eventId, bytes);
+      return bytes;
+    } catch {
+      return null;
+    }
+  }
+
+  async hasPdfFont(eventId) {
+    if (this.memoryFonts.has(eventId)) return true;
+    const blob = await this.store.getBlob(this._fontKey(eventId));
+    return Boolean(blob);
+  }
+
+  async deletePdfFont(eventId) {
+    this.memoryFonts.delete(eventId);
+    await this.store.delete(this._fontKey(eventId));
+  }
+
   async deleteAllForEvent(eventId) {
-    await Promise.all([this.deleteCover(eventId), this.deleteBackground(eventId)]);
+    await Promise.all([this.deleteCover(eventId), this.deleteBackground(eventId), this.deletePdfFont(eventId)]);
   }
 }
 

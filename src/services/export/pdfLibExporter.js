@@ -1,4 +1,3 @@
-import { ASSETS } from "../../config/constants.js";
 import { getTheme } from "../../config/themes.js";
 import { getItemsPerPage, mergePrintOptions } from "../../domain/event.js";
 import { formatRemarkText } from "../../domain/remark.js";
@@ -22,7 +21,7 @@ export function createPdfLibExporter({ assetCache, localFonts }) {
         const customStyle = event.customStyle || {};
         const giftBookStyles = resolvePdfStyles(event.theme, customStyle);
 
-        let coverImageUrl = ASSETS.coverFront;
+        let coverImageUrl = theme.assets.coverFront;
         if (event.coverType === "custom") {
           const cached = await assetCache.getCoverUrl(event.id);
           if (cached) {
@@ -31,7 +30,7 @@ export function createPdfLibExporter({ assetCache, localFonts }) {
           }
         }
 
-        let bgImageUrl = ASSETS.bg;
+        let bgImageUrl = theme.assets.pageBg;
         const cachedBg = await assetCache.getBackgroundUrl(event.id);
         if (cachedBg) {
           tempUrls.push(cachedBg);
@@ -40,7 +39,10 @@ export function createPdfLibExporter({ assetCache, localFonts }) {
 
         // 仅查询一次系统字体列表，直接传递 Uint8Array 字节（无需为字体额外创建 Blob URL）
         const fontNames = extractCustomFontNames(customStyle);
-        const customFontBytes = await localFonts.loadFontBytesMap(fontNames);
+        const [customFontBytes, fallbackFontBytes] = await Promise.all([
+          localFonts.loadFontBytesMap(fontNames),
+          assetCache.getPdfFontBytes ? assetCache.getPdfFontBytes(event.id) : Promise.resolve(null),
+        ]);
 
         const dateInfo = getEventDateInfo(event.startDateTime);
         const printOptions = mergePrintOptions(event.printOptions);
@@ -49,7 +51,7 @@ export function createPdfLibExporter({ assetCache, localFonts }) {
           ...printOptions,
           coverImage: coverImageUrl,
           backgroundImage: bgImageUrl,
-          backCoverImage: ASSETS.coverBack,
+          backCoverImage: theme.assets.coverBack,
           title: event.name,
           subtitle: dateInfo.formattedDisplay,
           recorder: event.recorder || null,
@@ -61,6 +63,7 @@ export function createPdfLibExporter({ assetCache, localFonts }) {
           itemsPerPage: getItemsPerPage(event),
           giftBookStyles,
           customFontBytes,
+          fallbackFontBytes,
         });
 
         const rows = giftsSubset
@@ -83,6 +86,15 @@ export function createPdfLibExporter({ assetCache, localFonts }) {
         const dateStr = dateInfo.localeDate.replace(/\//g, "-");
         const partSuffix = partIndex ? `_Part${partIndex}` : "";
         downloadBlob(new Blob([pdfBytes], { type: "application/pdf" }), `${safeName}_礼金记录_${dateStr}${partSuffix}.pdf`);
+
+        const missing = generator.lastMissingChars || [];
+        if (missing.length > 0) {
+          const preview = missing.slice(0, 15).join("、") + (missing.length > 15 ? ` 等 ${missing.length} 字` : "");
+          return {
+            ok: true,
+            warning: `PDF 已导出，但以下字符在当前字体中缺失（可能显示为空白）：${preview}。请在「礼簿样式设置」中选择本地字体或上传 .ttf/.otf 兜底字体。`,
+          };
+        }
         return { ok: true };
       } finally {
         tempUrls.forEach(revokeObjectUrl);

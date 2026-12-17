@@ -65,7 +65,7 @@ export async function openStyleSettingsModal({ store, styleService, modal, notif
   const printOptions = mergePrintOptions(event.printOptions);
   const cachedFonts = styleService.getCachedFonts().length > 0 ? styleService.getCachedFonts() : style.localFonts || [];
 
-  const { bgUrl, coverUrl } = await styleService.loadCurrentAssetUrls();
+  const { bgUrl, coverUrl, customFontName } = await styleService.loadCurrentAssetUrls();
   const previewUrls = [bgUrl, coverUrl].filter(Boolean);
 
   const textStyleHtml = STYLE_FIELD_CONFIGS.map((cfg) => {
@@ -173,6 +173,26 @@ export async function openStyleSettingsModal({ store, styleService, modal, notif
           </div>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">${textStyleHtml}</div>
+        ${
+          hasLocalFontsApi()
+            ? ""
+            : `<p class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-2 mt-3">当前浏览器或访问地址不支持读取系统本地字体（需在 localhost / HTTPS 下使用 Chrome/Edge）。如需在 PDF-LIB 导出中显示繁体字或生僻字，请在下方上传字体文件。</p>`
+        }
+        <div class="mt-3 p-3 rounded border border-gray-200 bg-gray-50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <label class="block text-xs font-bold text-gray-700">PDF 导出缺字兜底字体（.ttf / .otf）</label>
+            <p class="text-xs text-gray-500 mt-0.5">内置精简字体缺字（如繁体字、生僻字）时优先使用此字体补全，大小不超过 30MB。</p>
+          </div>
+          <div class="shrink-0">
+            <div id="style-pdf-font-preview-area" class="${customFontName ? "flex" : "hidden"} items-center gap-3 text-xs">
+              <span id="style-pdf-font-name" class="font-medium text-gray-700 max-w-[200px] truncate" title="${escapeHtml(customFontName)}">${escapeHtml(customFontName)}</span>
+              <button type="button" id="style-pdf-font-remove-btn" class="text-red-600 hover:underline whitespace-nowrap">移除字体</button>
+            </div>
+            <div id="style-pdf-font-upload-area" class="${customFontName ? "hidden" : "block"}">
+              <input type="file" id="style-pdf-font-upload" accept=".ttf,.otf" class="text-xs text-gray-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-gray-200 file:text-gray-700 hover:file:bg-gray-300" />
+            </div>
+          </div>
+        </div>
       </div>
     </div>`;
 
@@ -207,12 +227,16 @@ export async function openStyleSettingsModal({ store, styleService, modal, notif
             }
           }
 
+          const fontPreviewArea = contentEl.querySelector("#style-pdf-font-preview-area");
+          const fontFile = contentEl.querySelector("#style-pdf-font-upload")?.files?.[0] || null;
           const res = await styleService.saveStyleSettings({
             bgFile: contentEl.querySelector("#style-bg-upload")?.files[0] || null,
             bgRemoved: contentEl.querySelector("#style-bg-preview-area").classList.contains("hidden"),
             coverFile: contentEl.querySelector("#style-cover-upload")?.files[0] || null,
             coverRemoved: contentEl.querySelector("#style-cover-preview-area").classList.contains("hidden"),
             coverCustom: contentEl.querySelector("#style-cover-toggle").checked,
+            fontFile,
+            fontRemoved: Boolean(customFontName) && !fontFile && Boolean(fontPreviewArea?.classList.contains("hidden")),
             printOptions: {
               printCover: contentEl.querySelector("#style-print-cover").checked,
               showCoverTitle: contentEl.querySelector("#style-show-cover-title").checked,
@@ -226,7 +250,11 @@ export async function openStyleSettingsModal({ store, styleService, modal, notif
 
           if (res.ok) {
             modal.close();
-            notify("样式及打印设置已保存", "success");
+            if (res.fontPersisted === false) {
+              notify("样式已保存（当前非 localhost/HTTPS 环境，上传的字体仅本次会话有效）", "warning", 6000);
+            } else {
+              notify("样式及打印设置已保存", "success");
+            }
           } else if (res.error) {
             notify(res.error, "error");
           }
@@ -264,6 +292,32 @@ export async function openStyleSettingsModal({ store, styleService, modal, notif
 
   bindImagePicker("style-cover");
   bindImagePicker("style-bg");
+
+  const pdfFontInput = contentEl.querySelector("#style-pdf-font-upload");
+  const pdfFontPreview = contentEl.querySelector("#style-pdf-font-preview-area");
+  const pdfFontUploadArea = contentEl.querySelector("#style-pdf-font-upload-area");
+  const pdfFontNameEl = contentEl.querySelector("#style-pdf-font-name");
+  contentEl.querySelector("#style-pdf-font-remove-btn")?.addEventListener("click", () => {
+    if (pdfFontInput) pdfFontInput.value = "";
+    if (pdfFontNameEl) {
+      pdfFontNameEl.textContent = "";
+      pdfFontNameEl.title = "";
+    }
+    pdfFontPreview?.classList.add("hidden");
+    pdfFontPreview?.classList.remove("flex");
+    pdfFontUploadArea?.classList.remove("hidden");
+  });
+  pdfFontInput?.addEventListener("change", () => {
+    const file = pdfFontInput.files?.[0];
+    if (!file) return;
+    if (pdfFontNameEl) {
+      pdfFontNameEl.textContent = file.name;
+      pdfFontNameEl.title = file.name;
+    }
+    pdfFontPreview?.classList.remove("hidden");
+    pdfFontPreview?.classList.add("flex");
+    pdfFontUploadArea?.classList.add("hidden");
+  });
 
   const coverToggle = contentEl.querySelector("#style-cover-toggle");
   const coverSection = contentEl.querySelector("#style-cover-section");

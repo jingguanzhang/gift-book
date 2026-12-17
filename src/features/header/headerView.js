@@ -82,7 +82,7 @@ export class HeaderView {
           <h4 class="font-bold text-lg text-gray-800 mb-1">联系作者</h4>
           <p class="text-md text-gray-500 mb-4">反馈、功能建议 · 交流</p>
           <div class="${imgBoxClass} hover:border-blue-400">
-            <img src="${escapeHtml(ASSETS.wechatQr)}" alt="微信二维码" class="w-full h-full object-contain p-1">
+            <img src="${escapeHtml(ASSETS.qrWechatContact)}" alt="微信二维码" class="w-full h-full object-contain p-1">
             <div class="absolute inset-0 hidden items-center justify-center text-gray-400 bg-gray-50 text-sm">此处放微信二维码</div>
           </div>
           <p class="text-sm font-medium text-gray-700 bg-gray-100 px-3 py-1 rounded-full mt-1">微信交流</p>
@@ -92,7 +92,7 @@ export class HeaderView {
           <h4 class="font-bold text-lg text-gray-800 mb-1">打赏支持</h4>
           <p class="text-md text-gray-500 mb-4">开源不易，请作者喝杯咖啡</p>
           <div class="${imgBoxClass} hover:border-red-400">
-            <img src="${escapeHtml(ASSETS.supportQr)}" alt="收款码" class="w-full h-full object-contain p-1">
+            <img src="${escapeHtml(ASSETS.qrWechatReward)}" alt="收款码" class="w-full h-full object-contain p-1">
             <div class="absolute inset-0 hidden items-center justify-center text-gray-400 bg-gray-50 text-sm">此处放收款码</div>
           </div>
           <p class="text-sm font-medium text-red-600 bg-red-50 px-3 py-1 rounded-full mt-1">感谢您的鼓励与支持 ❤️</p>

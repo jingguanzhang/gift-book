@@ -11,9 +11,10 @@ export const CONFIG = Object.freeze({
   MIN_ITEMS_PER_PAGE: 6,
   MAX_ITEMS_PER_PAGE: 20,
 
-  /** 自定义图片体积上限 */
+  /** 自定义图片与字体体积上限 */
   MAX_COVER_SIZE: 2 * 1024 * 1024,
   MAX_BG_SIZE: 10 * 1024 * 1024,
+  MAX_FONT_SIZE: 30 * 1024 * 1024,
 
   /** 分批打印阈值（1008 条 = 84 页）及 Grid.js 分页触发阈值 */
   PRINT_SPLIT_THRESHOLD: 1008,
@@ -65,14 +66,17 @@ export const PDF_ENGINES = Object.freeze([
 
 /** 静态资源路径（相对于根目录 HTML） */
 export const ASSETS = Object.freeze({
-  bg: "./assets/bg.jpg",
-  coverFront: "./assets/cover1.jpg",
-  coverBack: "./assets/cover2.jpg",
-  wechatQr: "./assets/addme.jpg",
-  supportQr: "./assets/support.jpg",
+  pageBgFestive: "./assets/page-bg-festive.jpg",
+  coverFrontFestive: "./assets/cover-front-festive.jpg",
+  coverBackFestive: "./assets/cover-back-festive.jpg",
+  pageBgSolemn: "./assets/page-bg-solemn.jpg",
+  coverFrontSolemn: "./assets/cover-front-solemn.jpg",
+  coverBackSolemn: "./assets/cover-back-solemn.jpg",
+  qrWechatContact: "./assets/qr-wechat-contact.jpg",
+  qrWechatReward: "./assets/qr-wechat-reward.jpg",
   fontMain: "./assets/MaShanZheng-Regular.ttf",
-  fontLabel: "./assets/SourceHanSerifCN-Heavy.ttf",
-  fontFormal: "./assets/NotoSansSCMedium-mini.ttf",
+  fontLabel: "./assets/SourceHanSerifCN-Heavy-LabelSubset.ttf",
+  fontFormal: "./assets/NotoSansSC-Medium-Subset.ttf",
 });
 
 /** 存储键名（与旧版保持兼容，切勿随意修改） */

@@ -1,4 +1,5 @@
 import { PDF_ENGINES } from "../../config/constants.js";
+import { isMobile } from "../../shared/env.js";
 import { escapeHtml } from "../../shared/escape.js";
 import { populateVoiceSelect } from "../../ui/voiceSelect.js";
 
@@ -9,17 +10,19 @@ export function openEventSettingsModal({ store, eventService, speechService, mod
   const event = store.get("currentEvent");
   if (!event) return;
 
+  const mobile = isMobile();
   const [startDate = "", startTime = ""] = (event.startDateTime || "").split("T");
   const [endDate = "", endTime = ""] = (event.endDateTime || "").split("T");
-  const currentEngine = event.printOptions?.pdfEngine || "browser";
+  const currentEngine = mobile ? "pdf-lib" : event.printOptions?.pdfEngine || "browser";
 
-  const engineRadios = PDF_ENGINES.map(
-    (engine) => `
-      <label class="flex items-center gap-2 cursor-pointer">
-        <input type="radio" name="edit-pdf-engine" value="${escapeHtml(engine.id)}" class="themed-text-radio themed-ring" ${engine.id === currentEngine ? "checked" : ""}>
+  const engineRadios = PDF_ENGINES.map((engine) => {
+    const disabled = mobile && engine.desktopOnly;
+    return `
+      <label class="flex items-center gap-2 ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}">
+        <input type="radio" name="edit-pdf-engine" value="${escapeHtml(engine.id)}" class="themed-text-radio themed-ring" ${engine.id === currentEngine ? "checked" : ""} ${disabled ? "disabled" : ""}>
         <span>${escapeHtml(engine.label)}</span>
-      </label>`
-  ).join("");
+      </label>`;
+  }).join("");
 
   const content = `
     <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4 text-left">
@@ -76,7 +79,11 @@ export function openEventSettingsModal({ store, eventService, speechService, mod
           <span class="block text-sm font-medium text-gray-700">PDF渲染方式</span>
           <div class="space-y-2 text-sm text-gray-700 mt-2">
             ${engineRadios}
-            <p class="text-xs text-gray-500">浏览器另存为PDF文件较小，不兼容移动端，PDF-LIB.JS生成的pdf文件稍大,支持多平台</p>
+            ${
+              mobile
+                ? `<p class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-2">检测到移动端环境，仅支持 PDF-LIB.JS 引擎，浏览器打印已自动停用。</p>`
+                : `<p class="text-xs text-gray-500">浏览器另存为PDF文件较小，不兼容移动端（打印时请勾选“背景图形”）；PDF-LIB.JS 生成的文件稍大，支持多平台。</p>`
+            }
           </div>
         </div>
       </div>
@@ -110,7 +117,7 @@ export function openEventSettingsModal({ store, eventService, speechService, mod
             endDateTime: `${contentEl.querySelector("#edit-end-date").value}T${contentEl.querySelector("#edit-end-time").value}`,
             recorder: contentEl.querySelector("#edit-event-recorder").value,
             hidePrivacy: contentEl.querySelector("#edit-hide-privacy").checked,
-            pdfEngine: contentEl.querySelector('input[name="edit-pdf-engine"]:checked')?.value || "browser",
+            pdfEngine: mobile ? "pdf-lib" : contentEl.querySelector('input[name="edit-pdf-engine"]:checked')?.value || "browser",
           };
 
           const res = await eventService.updateEventSettings(patch);
@@ -131,8 +138,13 @@ export function openEventSettingsModal({ store, eventService, speechService, mod
   populateVoiceSelect(voiceSelect, speechService, event.voiceName || "");
 
   contentEl.querySelector("#preview-edit-voice-btn").addEventListener("click", () => {
-    if (!speechService.preview(voiceSelect.value)) {
+    const res = speechService.preview(voiceSelect.value, {
+      onError: () => notify("语音播报失败，请检查系统或浏览器 TTS 语音设置。", "warning", 5000),
+    });
+    if (!res.ok) {
       notify("当前浏览器不支持语音播报功能。", "error");
+    } else if (res.warning) {
+      notify(res.warning, "warning", 6000);
     }
   });
 }
