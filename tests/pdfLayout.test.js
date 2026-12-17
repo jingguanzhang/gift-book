@@ -46,23 +46,24 @@ describe("静态资源与主题配置一致性", () => {
     assert.equal(solemn.styleDefaults.coverText.color, "#ffffff");
     assert.equal(solemn.pdfDefaults.coverText.color, "#ffffff");
     assert.equal(festive.giftLabel, "贺礼");
-    assert.equal(festive.giftItemLabel, "礼");
+    assert.equal(festive.giftItemLabel, "礼品");
     assert.equal(solemn.giftLabel, "礼金");
     assert.equal(solemn.giftItemLabel, "礼品");
   });
 
-  it("SourceHanSerifCN-Heavy-LabelSubset.ttf 包含礼/贺/金/奠及常用红白事标签字形并保留兼容码位", () => {
+  it("SourceHanSerifCN-Heavy-LabelSubset.ttf 包含礼/贺/金/品/奠及常用红白事标签字形并保留兼容码位", () => {
     const fontkit = require("../vendor/fontkit.umd.min.js");
     const font = fontkit.create(readFileSync(new URL(ASSETS.fontLabel, ROOT)));
     assert.equal(font.familyName, "Source Han Serif CN Heavy");
     assert.equal(font.postscriptName, "SourceHanSerifCN-Heavy");
     assert.equal(font.unitsPerEm, 2048);
     assert.equal(font["OS/2"]?.usWeightClass, 900);
-    for (const ch of "礼贺金奠仪挽吊唁囍禮簿丧赙喜寿随赠敬") {
+    for (const ch of "礼贺金品物祭奠仪挽吊唁囍禮簿丧赙喜寿随赠敬花圈联帛") {
       assert.equal(font.hasGlyphForCodePoint(ch.codePointAt(0)), true, `标签字体缺少字符: ${ch}`);
     }
     assert.equal(font.hasGlyphForCodePoint(0x2fa6), true);
     assert.equal(font.hasGlyphForCodePoint(0xf90a), true);
+    assert.equal(font.hasGlyphForCodePoint(0x0020), true);
   });
 });
 
@@ -365,7 +366,7 @@ describe("语音播报提示与自定义 PDF 字体缓存", () => {
       options: {
         itemsPerPage: 3,
         giftLabel: "贺礼",
-        giftItemLabel: "礼",
+        giftItemLabel: "礼品",
         letterSpacing: 2,
         remarkDisplay: { address: true, relation: true, phone: false },
       },

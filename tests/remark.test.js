@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { PRESET_REMARK_FIELDS, REMARK_FIELDS } from "../src/config/remarkFields.js";
 import { formatRemarkText, hasRemarkData, normalizeRemarkData } from "../src/domain/remark.js";
+import { sanitizeRemarkFieldValue } from "../src/ui/remarkForm.js";
 
 describe("remark 领域规则", () => {
   it("兼容旧版字符串备注并过滤空白", () => {
@@ -30,5 +31,14 @@ describe("remark 领域规则", () => {
     assert.equal(giftField.multiline, true);
     assert.equal(otherField.buttonLabel, "其他");
     assert.equal(otherField.multiline, true);
+    const phoneField = PRESET_REMARK_FIELDS.find((f) => f.key === "phone");
+    assert.equal(phoneField.numericOnly, true);
+  });
+
+  it("电话备注字段仅保留数字，其他字段仅去除首尾空白", () => {
+    assert.equal(sanitizeRemarkFieldValue("phone", "138-0013 8000abc"), "13800138000");
+    assert.equal(sanitizeRemarkFieldValue("phone", "中文+86 139"), "86139");
+    assert.equal(sanitizeRemarkFieldValue("phone", "00123"), "00123");
+    assert.equal(sanitizeRemarkFieldValue("address", " 朝阳区 1 号 "), "朝阳区 1 号");
   });
 });

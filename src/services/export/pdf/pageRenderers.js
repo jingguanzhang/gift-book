@@ -156,7 +156,7 @@ export function renderGiftsPages(ctx, processed) {
   const metaStyle = styles.remarkMeta || { fontSize: 9, color: colors.black };
   const metaFont = fonts.remarkMetaFont || fonts.formalFont;
   const remarkDisplay = options.remarkDisplay || { address: true, relation: true, phone: true };
-  const giftItemLabel = options.giftItemLabel || "礼";
+  const giftItemLabel = options.giftItemLabel || "礼品";
   const generatedAt = formatLocalDateTime();
 
   for (let p = 0; p < mainContentTotalPages; p++) {

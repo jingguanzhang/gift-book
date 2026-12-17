@@ -49,7 +49,7 @@ export class GiftRegistryPDF {
       letterSpacing: 4,
       title: "礼金簿",
       giftLabel: "贺礼",
-      giftItemLabel: "礼",
+      giftItemLabel: "礼品",
       remarkDisplay: { address: true, relation: true, phone: true },
       mainFontUrl: ASSETS.fontMain,
       giftLabelFontUrl: ASSETS.fontLabel,

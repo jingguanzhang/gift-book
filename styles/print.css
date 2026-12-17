@@ -169,6 +169,15 @@ body.printing #app-container {
     bottom: 3px;
   }
 
+  .name-cell.has-bottom-marks:not(.has-relation) .meta-phone {
+    bottom: 3px;
+  }
+
+  .name-cell.has-relation .meta-phone,
+  .name-cell.has-relation.has-status .meta-phone {
+    bottom: calc(var(--custom-remark-meta-size, var(--remark-meta-font-size)) * 2.6 + 6px);
+  }
+
   .amount-numeric {
     display: block;
     color: var(--print-base-color, #333) !important;

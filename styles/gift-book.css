@@ -158,8 +158,12 @@
   pointer-events: none;
 }
 
-.name-cell.has-relation .meta-phone {
-  bottom: calc(var(--remark-meta-font-size) * 2.6 + 6px);
+.name-cell.has-bottom-marks .meta-phone {
+  bottom: calc(var(--remark-meta-font-size) * 2.6 + 8px);
+}
+
+.name-cell.has-relation.has-status .meta-phone {
+  bottom: calc(var(--remark-meta-font-size) * 2.6 + 24px);
 }
 
 .gift-item-cell {
