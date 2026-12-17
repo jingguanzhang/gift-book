@@ -1,0 +1,126 @@
+/* ==================== 礼簿通用网格（主屏 / 副屏 / 打印共用） ==================== */
+.gift-book-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(var(--gift-grid-columns, 12), minmax(0, 1fr));
+}
+
+.gift-book-row > .book-cell {
+  min-width: 0;
+  position: relative;
+  line-height: 1.2;
+}
+
+.book-cell {
+  border-right: 2px solid var(--primary-border-color);
+  border-bottom: 2px solid var(--primary-border-color);
+  display: grid;
+  place-items: center;
+  writing-mode: vertical-lr;
+  text-orientation: mixed;
+  font-weight: bold;
+  font-size: clamp(16px, 1.6vw, 25px);
+  letter-spacing: 7px;
+  font-family: "KaiTi", "楷体", serif;
+  padding: 10px 0;
+  overflow: hidden;
+  text-align: center;
+}
+
+.book-cell:first-child {
+  border-left: 2px solid var(--primary-border-color);
+}
+
+.book-cell:hover {
+  background-color: var(--link-hover-bg);
+}
+
+.name-cell .name {
+  color: var(--name-color);
+  padding: 15px 0;
+  cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+  min-height: 8em;
+  font-size: var(--name-font-size);
+  font-family: var(--name-font-family);
+}
+
+.type-cell {
+  color: var(--type-color);
+  font-size: var(--type-font-size);
+  padding: 10px 4px;
+  font-family: var(--type-font-family);
+  font-weight: bold;
+}
+
+.amount-cell {
+  color: #333;
+  cursor: pointer;
+  grid-template-columns: 1fr auto;
+  column-gap: clamp(8px, 1.5vw, 18px);
+  justify-content: center;
+}
+
+.amount-chinese {
+  letter-spacing: 1.5px;
+  text-align: center;
+  padding: 15px 0;
+  flex: 1;
+  overflow: hidden;
+  font-size: var(--amount-chinese-font-size);
+  color: var(--amount-chinese-color);
+  font-family: var(--amount-chinese-font-family);
+}
+
+.amount-numeric {
+  color: #555;
+  letter-spacing: 1px;
+  writing-mode: horizontal-tb;
+  line-height: 3;
+  font-size: clamp(10px, 1.3vw, 14px);
+}
+
+.mark {
+  font-size: clamp(10px, 1.3vw, 14px);
+  letter-spacing: 1px;
+  color: var(--primary-color);
+  white-space: nowrap;
+  line-height: 1.2;
+  height: 2.5em;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  position: absolute;
+  bottom: 1vw;
+  writing-mode: horizontal-tb;
+}
+
+/* 超长文字缩放 */
+.amount-chinese.scale,
+.name.scale {
+  font-size: 14pt;
+  letter-spacing: -2px;
+  padding: 5px 0;
+}
+
+.amount-numeric.scale {
+  letter-spacing: 0.5px;
+  writing-mode: vertical-rl;
+}
+
+/* 副屏最新记录高亮 */
+.latest-entry {
+  animation: highlight-pulse 2s ease-in-out;
+  background: linear-gradient(180deg, transparent, rgba(255, 215, 0, 0.2), transparent);
+}
+
+@keyframes highlight-pulse {
+  0%,
+  100% {
+    background-color: transparent;
+  }
+  50% {
+    background-color: rgba(255, 215, 0, 0.3);
+  }
+}

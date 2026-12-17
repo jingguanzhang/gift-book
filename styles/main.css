@@ -1,0 +1,50 @@
+@import url("./tokens.css");
+@import url("./base.css");
+@import url("./gift-book.css");
+@import url("./modal.css");
+@import url("./print.css");
+
+/* ==================== 主屏专属布局 ==================== */
+.gift-book-frame {
+  border: 4px solid var(--primary-color);
+  padding: 22px;
+  border-radius: 10px;
+  background-color: var(--primary-bg-light);
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100%;
+  cursor: default;
+  min-height: 450px;
+}
+
+#gift-book-content {
+  display: grid;
+  grid-template-rows: 3fr 1fr 3fr;
+  border-top: 2px solid var(--primary-border-color);
+  min-height: 0;
+}
+
+.gift-book-row:nth-child(1),
+.gift-book-row:nth-child(3) {
+  min-height: 33.3%;
+}
+
+/* 页码输入框聚焦宽度 */
+#current-page-input:focus {
+  width: 4em !important;
+}
+
+/* ==================== 响应式 ==================== */
+@media (max-width: 700px) {
+  .amount-numeric,
+  .mark {
+    position: relative;
+    writing-mode: vertical-rl;
+  }
+
+  .gridjs-wrapper {
+    overflow-x: auto;
+    height: 30vh !important;
+  }
+}

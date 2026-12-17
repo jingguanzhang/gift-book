@@ -1,0 +1,51 @@
+/* ==================== 模态弹窗与表格 ==================== */
+#modal-container {
+  font-family: "Inter", "Microsoft YaHei", sans-serif;
+}
+
+#modal {
+  display: flex;
+  flex-direction: column;
+  max-height: 90vh;
+  margin: 0 10px;
+  position: relative;
+}
+
+#modal.modal-large {
+  max-width: 1200px;
+  width: 95vw;
+}
+
+#modal.modal-medium {
+  max-width: 700px;
+  width: 90vw;
+}
+
+#modal-content {
+  flex: 1;
+  overflow-y: auto;
+  padding-right: 0.5rem;
+}
+
+#modal-close-btn {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  color: #9ca3af;
+  transition: color 0.2s ease-in-out;
+}
+
+#modal-close-btn:hover,
+#modal-close-btn:focus {
+  color: #4b5563;
+}
+
+#modal-close-btn:focus-visible {
+  outline: 2px solid var(--primary-ring-color);
+  outline-offset: 2px;
+}
+
+td.gridjs-td,
+th.gridjs-th {
+  padding: 6px;
+}
