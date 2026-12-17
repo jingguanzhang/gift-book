@@ -9,31 +9,50 @@ export class SpeechAdapter {
   }
 
   /**
+   * 获取全部可用音色列表
+   * @returns {SpeechSynthesisVoice[]}
+   */
+  getAllVoices() {
+    if (!this.isSupported()) return [];
+    return window.speechSynthesis.getVoices() || [];
+  }
+
+  /**
    * 获取中文可用音色列表
    * @returns {SpeechSynthesisVoice[]}
    */
   getChineseVoices() {
-    if (!this.isSupported()) return [];
-    return window.speechSynthesis.getVoices().filter((v) => v.lang.startsWith("zh"));
+    return this.getAllVoices().filter((v) => String(v.lang || "").toLowerCase().startsWith("zh"));
   }
 
   /**
    * 朗读文本
    * @param {string} text
-   * @param {{ voiceName?: string, cancelPrevious?: boolean }} [options]
+   * @param {{ voiceName?: string, cancelPrevious?: boolean, onError?: (reason: string) => void }} [options]
    */
-  speak(text, { voiceName = "", cancelPrevious = false } = {}) {
+  speak(text, { voiceName = "", cancelPrevious = false, onError } = {}) {
     if (!this.isSupported() || !text) return;
+    const synth = window.speechSynthesis;
     if (cancelPrevious) {
-      window.speechSynthesis.cancel();
+      synth.cancel();
+    }
+    if (synth.paused && typeof synth.resume === "function") {
+      synth.resume();
     }
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = "zh-CN";
     if (voiceName) {
-      const matched = window.speechSynthesis.getVoices().find((v) => v.name === voiceName);
+      const matched = this.getAllVoices().find((v) => v.name === voiceName);
       if (matched) utterance.voice = matched;
     }
-    window.speechSynthesis.speak(utterance);
+    utterance.onerror = (event) => {
+      const code = event?.error || "unknown";
+      if (code !== "canceled" && code !== "interrupted") {
+        console.warn("[Speech] 语音播报失败:", code);
+        onError?.(code);
+      }
+    };
+    synth.speak(utterance);
   }
 
   /**

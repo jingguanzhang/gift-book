@@ -24,11 +24,14 @@ body.printing #app-container {
   :root {
     --print-page-width: 210mm;
     --print-page-height: 297mm;
-    --print-content-height: 188mm;
-    --print-padding-top: 9mm;
-    --print-padding-side: 9.5mm;
-    --print-footer-bottom: 12px;
-    --print-theme-color: var(--custom-print-theme-color, #ec403c);
+    --print-content-height: 183mm;
+    --print-padding-top: 12mm;
+    --print-padding-side: 31mm;
+    --print-footer-bottom: 10px;
+  }
+
+  #print-view {
+    --print-theme-color: var(--custom-print-theme-color, var(--theme-print-color, #ec403c));
     --print-base-color: var(--custom-print-base-color, #1f2937);
     --print-base-font: var(--custom-print-base-font, "KaiTi", "楷体", serif);
   }
@@ -68,7 +71,7 @@ body.printing #app-container {
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    background: var(--custom-bg-image, url("../assets/bg.jpg")) center/contain no-repeat, var(--primary-bg-light);
+    background: var(--custom-bg-image, var(--theme-page-bg-image)) center/contain no-repeat, var(--primary-bg-light);
     overflow: hidden;
     position: relative;
     font-family: var(--print-base-font);
@@ -92,7 +95,7 @@ body.printing #app-container {
     text-align: center;
     width: 100%;
     height: 100%;
-    background: var(--custom-cover-image, url("../assets/cover1.jpg")) center/contain no-repeat, var(--primary-bg-light);
+    background: var(--custom-cover-image, var(--theme-cover-front-image)) center/contain no-repeat, var(--primary-bg-light);
     color: var(--cover-text-color);
     font-family: var(--cover-text-font-family);
     padding-bottom: 20mm;
@@ -108,7 +111,7 @@ body.printing #app-container {
   .print-back-cover {
     width: 100%;
     height: 100%;
-    background: url("../assets/cover2.jpg") center/cover no-repeat;
+    background: var(--theme-cover-back-image) center/cover no-repeat;
   }
 
   .book-cell {
@@ -168,7 +171,9 @@ body.printing #app-container {
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
-    font-size: 17px;
+    gap: 12px;
+    white-space: nowrap;
+    font-size: 16px;
     padding: 0 0 var(--print-footer-bottom);
     color: var(--print-base-color);
     font-family: var(--print-base-font);
@@ -226,10 +231,6 @@ body.printing #app-container {
 
   .print-appendix-table th:nth-child(3) {
     width: 60%;
-  }
-
-  .theme-solemn #print-view {
-    filter: grayscale(100%);
   }
 
   .mark {

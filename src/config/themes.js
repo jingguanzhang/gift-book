@@ -1,3 +1,5 @@
+import { ASSETS } from "./constants.js";
+
 /**
  * 主题配置（新增皮肤时同步在 styles/tokens.css 添加对应 class）
  */
@@ -9,6 +11,11 @@ export const THEMES = Object.freeze([
     label: "喜庆红 (喜事)",
     giftLabel: "贺礼",
     primaryHex: "#cc0000",
+    assets: Object.freeze({
+      pageBg: ASSETS.pageBgFestive,
+      coverFront: ASSETS.coverFrontFestive,
+      coverBack: ASSETS.coverBackFestive,
+    }),
     formatSpeech: (name, amountChinese) => `${name} 贺礼 ${amountChinese}`,
     styleDefaults: {
       name: { size: 20, color: "#333333", font: "" },
@@ -30,19 +37,24 @@ export const THEMES = Object.freeze([
     label: "肃穆灰 (白事)",
     giftLabel: "礼金",
     primaryHex: "#374151",
+    assets: Object.freeze({
+      pageBg: ASSETS.pageBgSolemn,
+      coverFront: ASSETS.coverFrontSolemn,
+      coverBack: ASSETS.coverBackSolemn,
+    }),
     formatSpeech: (name, amountChinese) => `${name}，${amountChinese}`,
     styleDefaults: {
       name: { size: 20, color: "#333333", font: "" },
       type: { size: 20, color: "#374151", font: "" },
       amountChinese: { size: 20, color: "#333333", font: "" },
-      coverText: { size: 30, color: "#f5d4ab", font: "" },
+      coverText: { size: 30, color: "#ffffff", font: "" },
       pageInfo: { themeColor: "#1f2937", baseColor: "#1f2937", font: "" },
     },
     pdfDefaults: {
       name: { fontSize: 25, color: "#333333" },
       label: { fontSize: 22, color: "#374151" },
       amount: { fontSize: 25, color: "#333333" },
-      coverText: { fontSize: 30, color: "#f5d4ab" },
+      coverText: { fontSize: 30, color: "#ffffff" },
       pageInfo: { fontSize: 12, themeColor: "#374151", baseColor: "#1f2937" },
     },
   },

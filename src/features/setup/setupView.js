@@ -74,8 +74,13 @@ export class SetupView {
     });
 
     this.previewVoiceBtn?.addEventListener("click", () => {
-      if (!this.speechService.preview(this.voiceSelect.value)) {
+      const res = this.speechService.preview(this.voiceSelect.value, {
+        onError: () => this.notify("语音播报失败，请检查系统或浏览器 TTS 语音设置。", "warning", 5000),
+      });
+      if (!res.ok) {
         this.notify("当前浏览器不支持语音播报功能。", "error");
+      } else if (res.warning) {
+        this.notify(res.warning, "warning", 6000);
       }
     });
   }

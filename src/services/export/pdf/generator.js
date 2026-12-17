@@ -62,9 +62,12 @@ export class GiftRegistryPDF {
     this.pdfLib = window.PDFLib;
     this.fontkit = window.fontkit;
     this.pageSize = [841.89, 595.28]; // A4 横向
-    this.mainPageMargins = { top: 28, bottom: 35, left: 30, right: 30 };
-    this.appendixMargins = { top: 70, bottom: 45, left: 60, right: 60 };
+    // 左右留白 88pt (31mm) 以完整避开默认背景图四角花纹（约 29.1~29.3mm）
+    this.mainPageMargins = { top: 34, bottom: 42, left: 88, right: 88 };
+    this.appendixMargins = { top: 70, bottom: 50, left: 88, right: 88 };
     this.footerMargins = { left: 30, right: 30 };
+    /** @type {string[]} 最近一次生成过程中在所有字体中均缺失的字符 */
+    this.lastMissingChars = [];
 
     const { styles, colors } = buildPdfStyles(this.options.giftBookStyles, this.pdfLib);
     this.styles = styles;
@@ -113,6 +116,18 @@ export class GiftRegistryPDF {
     const amountFont = (await resolveFont(this.options.amountFontUrl, customBytes.amount)) || formalFont;
     const coverFont = (await resolveFont(this.options.coverFontUrl, customBytes.cover)) || formalFont;
 
+    let uploadedFallbackFont = null;
+    if (this.options.fallbackFontBytes) {
+      try {
+        uploadedFallbackFont = await resolveFont(null, this.options.fallbackFontBytes);
+      } catch (error) {
+        console.warn("[PDF] 嵌入自定义兜底字体失败，已忽略:", error);
+      }
+    }
+
+    const fallbackFonts = [...new Set([uploadedFallbackFont, formalFont, amountFont, mainFont, giftLabelFont].filter(Boolean))];
+    const missingChars = new Set();
+
     const [bgBytes, coverBytes, backCoverBytes] = await Promise.all([
       fetchBytes(this.options.backgroundImage),
       this.options.printCover ? fetchBytes(this.options.coverImage) : Promise.resolve(null),
@@ -128,6 +143,8 @@ export class GiftRegistryPDF {
     const ctx = {
       pdfDoc,
       fonts: { mainFont, giftLabelFont, formalFont, amountFont, coverFont },
+      fallbackFonts,
+      missingChars,
       images: { bg, cover, backCover },
       options: this.options,
       pageSize: this.pageSize,
@@ -144,6 +161,7 @@ export class GiftRegistryPDF {
     renderSummaryAppendix(ctx, processed);
     renderBackCoverPage(ctx);
 
+    this.lastMissingChars = Array.from(missingChars);
     return pdfDoc.save();
   }
 }

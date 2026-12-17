@@ -168,6 +168,35 @@ function appendSummaryPage(printView, event, activeGifts, partIndex, grandTotalA
 }
 
 /**
+ * 从 CSS url("...") 中提取图片地址
+ * @param {string} cssValue
+ */
+function extractCssUrl(cssValue) {
+  const match = String(cssValue || "").match(/url\(["']?([^"')]+)["']?\)/);
+  return match ? match[1] : null;
+}
+
+/**
+ * 预加载打印所需背景/封面图片（带超时上限，避免因网络或首次解码导致打印背景空白）
+ * @param {string[]} urls
+ * @param {number} [timeoutMs=2000]
+ */
+function preloadImages(urls, timeoutMs = 2000) {
+  const uniqueUrls = [...new Set(urls.filter(Boolean))];
+  if (uniqueUrls.length === 0) return Promise.resolve();
+  const loaders = uniqueUrls.map(
+    (url) =>
+      new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve();
+        img.onerror = () => resolve();
+        img.src = url;
+      })
+  );
+  return Promise.race([Promise.all(loaders), new Promise((resolve) => setTimeout(resolve, timeoutMs))]);
+}
+
+/**
  * 创建浏览器原生打印 / 另存为 PDF 导出器插件
  */
 export function createBrowserPrintExporter() {
@@ -190,7 +219,8 @@ export function createBrowserPrintExporter() {
         const printOptions = mergePrintOptions(event.printOptions);
         const dateInfo = getEventDateInfo(event.startDateTime);
         const itemsPerPage = getItemsPerPage(event);
-        const typeLabel = getTheme(event.theme).giftLabel;
+        const theme = getTheme(event.theme);
+        const typeLabel = theme.giftLabel;
         const generatedAt = formatLocalDateTime();
 
         // 修复旧版模板字符串漏写 "$" 导致 "{partIndex ? ...}" 原样输出的问题
@@ -261,15 +291,26 @@ export function createBrowserPrintExporter() {
         document.body.appendChild(printView);
         document.body.classList.add("printing");
 
-        setTimeout(() => {
-          window.print();
+        const rootStyle = document.documentElement?.style;
+        const assetsToPreload = [extractCssUrl(rootStyle?.getPropertyValue("--custom-bg-image")) || theme.assets.pageBg];
+        if (printOptions.printCover) {
+          assetsToPreload.push(extractCssUrl(rootStyle?.getPropertyValue("--custom-cover-image")) || theme.assets.coverFront);
+        }
+        if (printOptions.printEndPage) {
+          assetsToPreload.push(theme.assets.coverBack);
+        }
+
+        preloadImages(assetsToPreload).then(() => {
           setTimeout(() => {
-            document.body.classList.remove("printing");
-            printView.remove();
-            document.title = CONFIG.APP_NAME;
-            resolve({ ok: true });
-          }, 500);
-        }, 1000);
+            window.print();
+            setTimeout(() => {
+              document.body.classList.remove("printing");
+              printView.remove();
+              document.title = CONFIG.APP_NAME;
+              resolve({ ok: true });
+            }, 500);
+          }, 300);
+        });
       });
     },
   };

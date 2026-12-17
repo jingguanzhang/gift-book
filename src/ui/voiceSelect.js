@@ -16,7 +16,7 @@ export function populateVoiceSelect(selectEl, speechService, selectedValue = sel
 
   const defaultOpt = document.createElement("option");
   defaultOpt.value = "";
-  defaultOpt.textContent = "默认音色";
+  defaultOpt.textContent = voices.length === 0 ? "默认音色（未检测到中文语音包）" : "默认音色";
   fragment.appendChild(defaultOpt);
 
   let matched = false;

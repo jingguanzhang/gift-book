@@ -2,7 +2,7 @@ import { formatPositionLabel } from "../../../domain/pagination.js";
 import { formatLocalDateTime } from "../../../shared/date.js";
 import { formatCurrency, fromCents, toCents } from "../../../shared/money.js";
 import { formatVerticalName } from "../../../shared/privacy.js";
-import { drawCellText, wrapPdfText } from "./textLayout.js";
+import { drawCellText, drawTextWithFallback, measureTextWithFallback, wrapPdfText } from "./textLayout.js";
 
 /**
  * 预处理 PDF 数据（统一基于未作废的 validData 计算正文页数、备注索引与总计，修复旧版把作废记录计入汇总的缺陷）
@@ -59,27 +59,27 @@ function drawFullPageImage(page, embeddedImage) {
   page.drawImage(embeddedImage, { x: 0, y: 0, width, height });
 }
 
-function drawPageFooter(page, font, texts, { footerMargins, styles, colors }) {
+function drawPageFooter(page, font, texts, { footerMargins, styles, colors, fallbackFonts = [], missingChars = null }) {
   const { width } = page.getSize();
   const { left, right } = footerMargins;
   const y = 17;
   const size = styles.pageInfo?.fontSize || 10;
 
   if (texts.left) {
-    page.drawText(texts.left, { x: left, y, size, font, color: colors.black });
+    drawTextWithFallback(page, texts.left, { x: left, y, size, font, color: colors.black, fallbackFonts, missingChars });
   }
   if (texts.center) {
-    const centerWidth = font.widthOfTextAtSize(texts.center, size);
-    page.drawText(texts.center, { x: (width - centerWidth) / 2, y, size, font, color: colors.black });
+    const centerWidth = measureTextWithFallback(texts.center, size, font, fallbackFonts);
+    drawTextWithFallback(page, texts.center, { x: (width - centerWidth) / 2, y, size, font, color: colors.black, fallbackFonts, missingChars });
   }
   if (texts.right) {
-    const rightWidth = font.widthOfTextAtSize(texts.right, size);
-    page.drawText(texts.right, { x: width - right - rightWidth, y, size, font, color: colors.black });
+    const rightWidth = measureTextWithFallback(texts.right, size, font, fallbackFonts);
+    drawTextWithFallback(page, texts.right, { x: width - right - rightWidth, y, size, font, color: colors.black, fallbackFonts, missingChars });
   }
 }
 
 export function renderCoverPage(ctx) {
-  const { pdfDoc, fonts, images, options, pageSize, styles, colors } = ctx;
+  const { pdfDoc, fonts, images, options, pageSize, styles, colors, fallbackFonts = [], missingChars = null } = ctx;
   if (!options.printCover || !images.cover) return;
 
   const coverPage = pdfDoc.addPage(pageSize);
@@ -90,27 +90,45 @@ export function renderCoverPage(ctx) {
   const coverFontSize = styles.coverText?.fontSize || 26;
 
   if (options.showCoverTitle && options.title) {
-    const titleWidth = coverFont.widthOfTextAtSize(options.title, coverFontSize);
-    coverPage.drawText(options.title, { x: (pageSize[0] - titleWidth) / 2, y: 115, size: coverFontSize, font: coverFont, color: coverColor });
+    const titleWidth = measureTextWithFallback(options.title, coverFontSize, coverFont, fallbackFonts);
+    drawTextWithFallback(coverPage, options.title, {
+      x: (pageSize[0] - titleWidth) / 2,
+      y: 115,
+      size: coverFontSize,
+      font: coverFont,
+      color: coverColor,
+      fallbackFonts,
+      missingChars,
+    });
   }
   if (options.showCoverTitle && options.subtitle) {
-    const subtitleWidth = coverFont.widthOfTextAtSize(options.subtitle, coverFontSize);
-    coverPage.drawText(options.subtitle, { x: (pageSize[0] - subtitleWidth) / 2, y: 80, size: coverFontSize, font: coverFont, color: coverColor });
+    const subtitleWidth = measureTextWithFallback(options.subtitle, coverFontSize, coverFont, fallbackFonts);
+    drawTextWithFallback(coverPage, options.subtitle, {
+      x: (pageSize[0] - subtitleWidth) / 2,
+      y: 80,
+      size: coverFontSize,
+      font: coverFont,
+      color: coverColor,
+      fallbackFonts,
+      missingChars,
+    });
   }
   if (options.partIndex && options.showCoverTitle) {
-    coverPage.drawText(`P${options.partIndex}`, {
+    drawTextWithFallback(coverPage, `P${options.partIndex}`, {
       x: 90,
       y: pageSize[1] - 120,
       font: coverFont,
       size: coverFontSize + 20,
       color: coverColor,
       opacity: 0.9,
+      fallbackFonts,
+      missingChars,
     });
   }
 }
 
 export function renderGiftsPages(ctx, processed) {
-  const { pdfDoc, fonts, images, options, pageSize, mainPageMargins: margin, styles, colors } = ctx;
+  const { pdfDoc, fonts, images, options, pageSize, mainPageMargins: margin, styles, colors, fallbackFonts = [], missingChars = null } = ctx;
   const { validData, mainContentTotalPages } = processed;
   const [pageWidth, pageHeight] = pageSize;
 
@@ -158,6 +176,8 @@ export function renderGiftsPages(ctx, processed) {
         color: styles.name.color,
         isVertical: true,
         letterSpacing: options.letterSpacing,
+        fallbackFonts,
+        missingChars,
       });
       drawCellText(page, options.giftLabel, fonts.giftLabelFont, {
         x: colX,
@@ -169,6 +189,8 @@ export function renderGiftsPages(ctx, processed) {
         color: styles.label.color,
         isVertical: true,
         letterSpacing: options.letterSpacing,
+        fallbackFonts,
+        missingChars,
       });
       drawCellText(page, item.amountText, fonts.amountFont, {
         x: colX,
@@ -180,6 +202,8 @@ export function renderGiftsPages(ctx, processed) {
         color: styles.amount.color,
         isVertical: true,
         letterSpacing: options.letterSpacing,
+        fallbackFonts,
+        missingChars,
       });
       drawCellText(page, `\u00A5${item.amount}`, fonts.formalFont, {
         x: colX,
@@ -190,6 +214,8 @@ export function renderGiftsPages(ctx, processed) {
         minFontSize: 6,
         color: numericColor,
         isVertical: false,
+        fallbackFonts,
+        missingChars,
       });
     });
 
@@ -211,13 +237,21 @@ export function renderGiftsPages(ctx, processed) {
   }
 }
 
-function drawAppendixHeader(page, font, y, colWidths, marginLeft, red) {
+function drawAppendixHeader(page, font, y, colWidths, marginLeft, red, fallbackFonts = [], missingChars = null) {
   const headers = ["姓名", "位置索引", "备注信息"];
   const rowHeight = 28;
   let x = marginLeft;
   headers.forEach((header, i) => {
-    const textWidth = font.widthOfTextAtSize(header, 14);
-    page.drawText(header, { x: x + (colWidths[i] - textWidth) / 2, y: y - rowHeight + (rowHeight - 14) / 2, size: 14, font, color: red });
+    const textWidth = measureTextWithFallback(header, 14, font, fallbackFonts);
+    drawTextWithFallback(page, header, {
+      x: x + (colWidths[i] - textWidth) / 2,
+      y: y - rowHeight + (rowHeight - 14) / 2,
+      size: 14,
+      font,
+      color: red,
+      fallbackFonts,
+      missingChars,
+    });
     if (i < headers.length - 1) {
       page.drawLine({ start: { x: x + colWidths[i], y }, end: { x: x + colWidths[i], y: y - rowHeight }, color: red, thickness: 0.8 });
     }
@@ -228,20 +262,22 @@ function drawAppendixHeader(page, font, y, colWidths, marginLeft, red) {
   return rowHeight;
 }
 
-function drawAppendixRow(page, font, rowData, y, rowHeight, colWidths, wrappedLines, marginLeft, colors) {
+function drawAppendixRow(page, font, rowData, y, rowHeight, colWidths, wrappedLines, marginLeft, colors, fallbackFonts = [], missingChars = null) {
   const cells = [rowData.name, rowData.position, wrappedLines];
   let x = marginLeft;
   const fontSize = 11;
   for (let i = 0; i < cells.length; i++) {
     const cellWidth = colWidths[i];
     if (i < 2) {
-      const textWidth = font.widthOfTextAtSize(cells[i], fontSize);
-      page.drawText(cells[i], {
+      const textWidth = measureTextWithFallback(cells[i], fontSize, font, fallbackFonts);
+      drawTextWithFallback(page, cells[i], {
         x: x + (cellWidth - textWidth) / 2,
         y: y - rowHeight + (rowHeight - fontSize) / 2,
         size: fontSize,
         font,
         color: colors.black,
+        fallbackFonts,
+        missingChars,
       });
     } else {
       const lines = cells[i];
@@ -249,7 +285,15 @@ function drawAppendixRow(page, font, rowData, y, rowHeight, colWidths, wrappedLi
       const totalTextHeight = lines.length * lineHeight;
       let offsetY = y - rowHeight + (rowHeight - totalTextHeight) / 2 + totalTextHeight - fontSize;
       lines.forEach((lineText) => {
-        page.drawText(lineText.trim(), { x: x + 5, y: offsetY, size: fontSize, font, color: colors.black });
+        drawTextWithFallback(page, lineText.trim(), {
+          x: x + 5,
+          y: offsetY,
+          size: fontSize,
+          font,
+          color: colors.black,
+          fallbackFonts,
+          missingChars,
+        });
         offsetY -= lineHeight;
       });
     }
@@ -262,7 +306,7 @@ function drawAppendixRow(page, font, rowData, y, rowHeight, colWidths, wrappedLi
 }
 
 export function renderRemarkAppendix(ctx, processed) {
-  const { pdfDoc, fonts, images, options, pageSize, appendixMargins: margin, colors } = ctx;
+  const { pdfDoc, fonts, images, options, pageSize, appendixMargins: margin, colors, fallbackFonts = [], missingChars = null } = ctx;
   const remarks = processed.remarks;
   if (options.printAppendix === false || remarks.length === 0) return;
 
@@ -280,15 +324,15 @@ export function renderRemarkAppendix(ctx, processed) {
   drawFullPageImage(page, images.bg);
 
   const title = "附录：宾客备注";
-  const titleWidth = mainFont.widthOfTextAtSize(title, 28);
-  page.drawText(title, { x: (pageWidth - titleWidth) / 2, y: cursorY, size: 28, font: mainFont, color: colors.red });
+  const titleWidth = measureTextWithFallback(title, 28, mainFont, fallbackFonts);
+  drawTextWithFallback(page, title, { x: (pageWidth - titleWidth) / 2, y: cursorY, size: 28, font: mainFont, color: colors.red, fallbackFonts, missingChars });
   cursorY -= 40;
   const tableTopYOnFirstPage = cursorY;
 
-  cursorY -= drawAppendixHeader(page, mainFont, cursorY, colWidths, margin.left, colors.red);
+  cursorY -= drawAppendixHeader(page, mainFont, cursorY, colWidths, margin.left, colors.red, fallbackFonts, missingChars);
 
   for (const row of remarks) {
-    const { lines, height } = wrapPdfText(row.remark, mainFont, 11, colWidths[2] - 12);
+    const { lines, height } = wrapPdfText(row.remark, mainFont, 11, colWidths[2] - 12, fallbackFonts);
     const rowHeight = Math.max(30, height + 10);
 
     if (cursorY - rowHeight < margin.bottom) {
@@ -297,9 +341,9 @@ export function renderRemarkAppendix(ctx, processed) {
       appendixPages.push(page);
       drawFullPageImage(page, images.bg);
       cursorY = pageHeight - margin.top;
-      cursorY -= drawAppendixHeader(page, mainFont, cursorY, colWidths, margin.left, colors.red);
+      cursorY -= drawAppendixHeader(page, mainFont, cursorY, colWidths, margin.left, colors.red, fallbackFonts, missingChars);
     }
-    drawAppendixRow(page, mainFont, row, cursorY, rowHeight, colWidths, lines, margin.left, colors);
+    drawAppendixRow(page, mainFont, row, cursorY, rowHeight, colWidths, lines, margin.left, colors, fallbackFonts, missingChars);
     cursorY -= rowHeight;
   }
   pageBottoms[appendixPages.length - 1] = cursorY;
@@ -326,7 +370,7 @@ export function renderRemarkAppendix(ctx, processed) {
 }
 
 export function renderSummaryAppendix(ctx, processed) {
-  const { pdfDoc, fonts, images, options, pageSize, appendixMargins: margin, colors } = ctx;
+  const { pdfDoc, fonts, images, options, pageSize, appendixMargins: margin, colors, fallbackFonts = [], missingChars = null } = ctx;
   if (options.printSummary === false || Object.keys(processed.summary).length === 0) return;
 
   const page = pdfDoc.addPage(pageSize);
@@ -336,8 +380,16 @@ export function renderSummaryAppendix(ctx, processed) {
   const [pageWidth, pageHeight] = pageSize;
 
   const title = "总计";
-  const titleWidth = mainFont.widthOfTextAtSize(title, 28);
-  page.drawText(title, { x: (pageWidth - titleWidth) / 2, y: pageHeight - margin.top, size: 28, font: mainFont, color: colors.red });
+  const titleWidth = measureTextWithFallback(title, 28, mainFont, fallbackFonts);
+  drawTextWithFallback(page, title, {
+    x: (pageWidth - titleWidth) / 2,
+    y: pageHeight - margin.top,
+    size: 28,
+    font: mainFont,
+    color: colors.red,
+    fallbackFonts,
+    missingChars,
+  });
 
   const tableTopY = pageHeight - margin.top - 40;
   const tableData = Object.entries(processed.summary).map(([type, values]) => ({
@@ -362,13 +414,15 @@ export function renderSummaryAppendix(ctx, processed) {
   const headers = ["送礼方式", "人数", "总金额"];
   let currentX = margin.left;
   headers.forEach((headerText, colIndex) => {
-    const textWidth = mainFont.widthOfTextAtSize(headerText, 14);
-    page.drawText(headerText, {
+    const textWidth = measureTextWithFallback(headerText, 14, mainFont, fallbackFonts);
+    drawTextWithFallback(page, headerText, {
       x: currentX + (colWidths[colIndex] - textWidth) / 2,
       y: cursorY - headerHeight / 2 - 6,
       font: mainFont,
       size: 14,
       color: colors.black,
+      fallbackFonts,
+      missingChars,
     });
     currentX += colWidths[colIndex];
   });
@@ -379,13 +433,15 @@ export function renderSummaryAppendix(ctx, processed) {
     const cells = [rowData.method, rowData.count, rowData.amount];
     currentX = margin.left;
     cells.forEach((cellText, colIndex) => {
-      const textWidth = mainFont.widthOfTextAtSize(cellText, 14);
-      page.drawText(cellText, {
+      const textWidth = measureTextWithFallback(cellText, 14, mainFont, fallbackFonts);
+      drawTextWithFallback(page, cellText, {
         x: currentX + (colWidths[colIndex] - textWidth) / 2,
         y: cursorY - rowHeight / 2 - 7,
         font: mainFont,
         size: 14,
         color: colors.black,
+        fallbackFonts,
+        missingChars,
       });
       currentX += colWidths[colIndex];
     });
@@ -407,18 +463,34 @@ export function renderSummaryAppendix(ctx, processed) {
 
   if (options.recorder || options.subtitle) {
     const recorderText = options.recorder ? `记账人:  ${options.recorder}` : "";
-    const recorderWidth = recorderText ? mainFont.widthOfTextAtSize(recorderText, 18) : 0;
-    const dateWidth = options.subtitle ? mainFont.widthOfTextAtSize(options.subtitle, 18) : 0;
+    const recorderWidth = recorderText ? measureTextWithFallback(recorderText, 18, mainFont, fallbackFonts) : 0;
+    const dateWidth = options.subtitle ? measureTextWithFallback(options.subtitle, 18, mainFont, fallbackFonts) : 0;
     const maxWidth = Math.max(recorderWidth, dateWidth);
     const boxStartX = pageWidth - margin.right - maxWidth - 45;
     let signY = tableBottomY - 60;
 
     if (recorderText) {
-      page.drawText(recorderText, { x: boxStartX + (maxWidth - recorderWidth) / 2, y: signY, font: mainFont, size: 18, color: colors.black });
+      drawTextWithFallback(page, recorderText, {
+        x: boxStartX + (maxWidth - recorderWidth) / 2,
+        y: signY,
+        font: mainFont,
+        size: 18,
+        color: colors.black,
+        fallbackFonts,
+        missingChars,
+      });
       signY -= 30;
     }
     if (options.subtitle) {
-      page.drawText(options.subtitle, { x: boxStartX + (maxWidth - dateWidth) / 2, y: signY, font: mainFont, size: 18, color: colors.black });
+      drawTextWithFallback(page, options.subtitle, {
+        x: boxStartX + (maxWidth - dateWidth) / 2,
+        y: signY,
+        font: mainFont,
+        size: 18,
+        color: colors.black,
+        fallbackFonts,
+        missingChars,
+      });
     }
   }
 }

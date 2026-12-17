@@ -115,8 +115,8 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  font-size: clamp(14px, 1.8vw, 32px);
-  letter-spacing: clamp(4px, 0.8vw, 10px);
+  font-size: clamp(12px, calc(21vw / var(--gift-grid-columns, 12)), 32px);
+  letter-spacing: clamp(2px, calc(9vw / var(--gift-grid-columns, 12)), 10px);
   padding: clamp(5px, 1vh, 15px) 0;
   min-height: 0;
 }
@@ -140,7 +140,7 @@ body {
 }
 
 .type-cell {
-  font-size: clamp(16px, 2vw, 28px);
+  font-size: clamp(13px, calc(24vw / var(--gift-grid-columns, 12)), 28px);
   padding: clamp(8px, 1.5vh, 15px) 5px;
 }
 
@@ -164,13 +164,16 @@ body {
 
 .amount-numeric {
   line-height: 1.2;
-  font-size: clamp(10px, 1.3vw, 18px);
+  font-size: clamp(9px, calc(15vw / var(--gift-grid-columns, 12)), 18px);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .amount-chinese.scale,
 .name.scale {
-  font-size: clamp(12px, 1.5vw, 18px);
+  font-size: clamp(10px, calc(18vw / var(--gift-grid-columns, 12)), 18px);
   letter-spacing: -1px;
   padding: clamp(3px, 0.5vh, 8px) 0;
 }

@@ -1,7 +1,7 @@
 /* ==================== 字体定义 ==================== */
 @font-face {
   font-family: "Source Han Serif CN Heavy";
-  src: url("../assets/SourceHanSerifCN-Heavy.ttf") format("truetype");
+  src: url("../assets/SourceHanSerifCN-Heavy-LabelSubset.ttf") format("truetype");
   font-weight: 900;
   font-style: normal;
   font-display: swap;
@@ -41,6 +41,11 @@
   --cover-text-font-size: var(--custom-cover-text-size, 30px);
   --cover-text-color: var(--custom-cover-text-color, #f5d4ab);
   --cover-text-font-family: var(--custom-cover-text-font, "KaiTi", "楷体", serif);
+
+  --theme-page-bg-image: url("../assets/page-bg-festive.jpg");
+  --theme-cover-front-image: url("../assets/cover-front-festive.jpg");
+  --theme-cover-back-image: url("../assets/cover-back-festive.jpg");
+  --theme-print-color: #ec403c;
 }
 
 .theme-solemn {
@@ -59,4 +64,10 @@
   --total-text-color: #374151;
 
   --type-color: var(--custom-type-color, #374151);
+  --cover-text-color: var(--custom-cover-text-color, #ffffff);
+
+  --theme-page-bg-image: url("../assets/page-bg-solemn.jpg");
+  --theme-cover-front-image: url("../assets/cover-front-solemn.jpg");
+  --theme-cover-back-image: url("../assets/cover-back-solemn.jpg");
+  --theme-print-color: #374151;
 }

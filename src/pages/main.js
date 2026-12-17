@@ -175,7 +175,10 @@ async function bootstrap() {
       showToast("正在生成 PDF 文件，请稍候...", "info");
     }
     const res = await exportService.runPrintExport(chunk);
-    if (res.ok) return true;
+    if (res.ok) {
+      if (res.warning) showToast(res.warning, "warning", 8000);
+      return true;
+    }
     if (res.info) showToast(res.info, "info");
     else if (res.error) showToast(res.error, "error");
     return false;
@@ -319,7 +322,16 @@ async function bootstrap() {
   printBtn.addEventListener("click", handlePrint);
   $("export-excel-btn").addEventListener("click", handleExportExcel);
   $("stats-btn").addEventListener("click", openStats);
-  $("speech-toggle").addEventListener("change", (e) => speechService.setEnabled(e.target.checked));
+  $("speech-toggle").addEventListener("change", (e) => {
+    const enabled = e.target.checked;
+    speechService.setEnabled(enabled);
+    if (!enabled) return;
+    if (!speechService.isSupported()) {
+      showToast("当前浏览器不支持语音播报功能。", "error");
+    } else if (!speechService.hasChineseVoices()) {
+      showToast("未检测到系统中文语音包，若播报无声请检查系统或浏览器的 TTS 设置（无需安装额外依赖）。", "warning", 6000);
+    }
+  });
 
   bus.on(APP_EVENTS.EXPORT_STATE_CHANGED, ({ exporting, engineId }) => {
     printBtn.disabled = exporting;
