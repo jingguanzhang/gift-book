@@ -1,7 +1,7 @@
 import { DEFAULT_PAYMENT_TYPE, getPaymentType, PAYMENT_TYPES } from "../../config/paymentTypes.js";
 import { PRESET_REMARK_FIELDS } from "../../config/remarkFields.js";
 import { escapeHtml } from "../../shared/escape.js";
-import { collectRemarkData } from "../../ui/remarkForm.js";
+import { bindRemarkInputConstraints, collectRemarkData, sanitizeRemarkFieldValue } from "../../ui/remarkForm.js";
 import { openConfirmGiftModal } from "./confirmGiftModal.js";
 
 /**
@@ -34,6 +34,7 @@ export class GiftEntryView {
     this._renderPaymentTypes();
     this._renderPresetButtons();
     this._bindEvents();
+    bindRemarkInputConstraints(this.dynamicInputsContainer);
   }
 
   _renderPaymentTypes() {
@@ -129,10 +130,16 @@ export class GiftEntryView {
         input = document.createElement("input");
         input.type = "text";
         input.className = "flex-1 p-2 border rounded themed-ring";
+        if (field.numericOnly) {
+          input.inputMode = "numeric";
+          input.pattern = "[0-9]*";
+          input.autocomplete = "off";
+          input.dataset.numericOnly = "true";
+        }
       }
       input.dataset.remarkType = field.key;
       input.placeholder = field.key === "custom" ? "备注内容（选填）" : `请输入${field.label}`;
-      input.value = preserved[field.key] || "";
+      input.value = field.numericOnly ? sanitizeRemarkFieldValue(field.key, preserved[field.key] || "") : preserved[field.key] || "";
 
       row.append(label, input);
       this.dynamicInputsContainer.appendChild(row);

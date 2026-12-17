@@ -9,7 +9,7 @@ import {
 } from "../../domain/audit.js";
 import { normalizeRemarkData } from "../../domain/remark.js";
 import { escapeHtml } from "../../shared/escape.js";
-import { buildRemarkInputsHtml, collectRemarkData } from "../../ui/remarkForm.js";
+import { bindRemarkInputConstraints, buildRemarkInputsHtml, collectRemarkData } from "../../ui/remarkForm.js";
 
 function disableOtherEditButtons(container) {
   ["btn-correct-name", "btn-modify-amount", "btn-edit-remarks"].forEach((id) => {
@@ -228,6 +228,8 @@ export function openEditRemarksModal({ giftIndex, giftData, giftService, modal, 
       },
     ],
   });
+
+  bindRemarkInputConstraints(contentEl);
 }
 
 /**

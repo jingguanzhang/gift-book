@@ -1,7 +1,7 @@
 import { formatRemarkText } from "../../domain/remark.js";
 import { escapeHtml } from "../../shared/escape.js";
 import { amountToChinese, formatCurrency } from "../../shared/money.js";
-import { buildRemarkInputsHtml, collectRemarkData } from "../../ui/remarkForm.js";
+import { bindRemarkInputConstraints, buildRemarkInputsHtml, collectRemarkData } from "../../ui/remarkForm.js";
 
 /**
  * 礼金录入确认弹窗（区分普通 / 同名 / 同名同金额）
@@ -79,4 +79,8 @@ export function openConfirmGiftModal({ modal, name, amount, remarkData, nameExis
       },
     ],
   });
+
+  if (isDuplicate) {
+    bindRemarkInputConstraints(contentEl);
+  }
 }

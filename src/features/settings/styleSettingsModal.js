@@ -168,7 +168,6 @@ export async function openStyleSettingsModal({ store, styleService, modal, notif
         <label class="flex items-center"><input type="checkbox" id="style-show-address" class="w-4 h-4 themed-ring rounded mr-1" ${remarkDisplay.address ? "checked" : ""}><span>地址</span></label>
         <label class="flex items-center"><input type="checkbox" id="style-show-relation" class="w-4 h-4 themed-ring rounded mr-1" ${remarkDisplay.relation ? "checked" : ""}><span>关系</span></label>
         <label class="flex items-center"><input type="checkbox" id="style-show-phone" class="w-4 h-4 themed-ring rounded mr-1" ${remarkDisplay.phone ? "checked" : ""}><span>电话</span></label>
-        <span class="text-xs text-gray-500">（取消勾选即不显示）</span>
       </div>
 
       <div>
@@ -185,7 +184,7 @@ export async function openStyleSettingsModal({ store, styleService, modal, notif
             }
           </div>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">${textStyleHtml}</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">${textStyleHtml}</div>
         ${
           hasLocalFontsApi()
             ? ""

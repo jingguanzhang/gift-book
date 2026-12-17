@@ -10,7 +10,7 @@ export const THEMES = Object.freeze([
     id: "theme-festive",
     label: "喜庆红 (喜事)",
     giftLabel: "贺礼",
-    giftItemLabel: "礼",
+    giftItemLabel: "礼品",
     primaryHex: "#cc0000",
     showSupportButton: true,
     assets: Object.freeze({

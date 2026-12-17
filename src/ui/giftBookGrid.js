@@ -20,7 +20,7 @@ function pickTextScale(text, thresholds, minScale) {
 }
 
 /**
- * 填充单个姓名单元格（支持 1 列或合并 2 列、关系小字及打印态地址/电话角标，全部使用 textContent）
+ * 填充单个姓名单元格（支持 1 列或合并 2 列、关系小字及主屏/打印态地址/电话角标，全部使用 textContent）
  * @param {HTMLElement} nameCell
  * @param {object} giftData
  * @param {{
@@ -37,9 +37,10 @@ export function populateNameCell(nameCell, giftData, options) {
   const isModified = mode !== "guest" && isGiftModified(giftData);
   const remark = mode !== "guest" ? normalizeRemarkData(giftData.remarkData) : {};
 
-  const showAddress = mode === "print" && remarkDisplay.address !== false && Boolean(remark.address);
-  const showPhone = mode === "print" && remarkDisplay.phone !== false && Boolean(remark.phone);
+  const showAddress = mode !== "guest" && remarkDisplay.address !== false && Boolean(remark.address);
+  const showPhone = mode !== "guest" && remarkDisplay.phone !== false && Boolean(remark.phone);
   const showRelation = mode !== "guest" && remarkDisplay.relation !== false && Boolean(remark.relation);
+  const hasStatus = mode !== "guest" && (isModified || isAbolished);
 
   const rawName = mode === "guest" ? maskName(giftData.name, hidePrivacy, isLatest) : String(giftData.name || "");
   const displayName = formatVerticalName(rawName);
@@ -48,6 +49,8 @@ export function populateNameCell(nameCell, giftData, options) {
   nameCell.replaceChildren();
   nameCell.classList.toggle("name-cell-merged", span === 2);
   nameCell.classList.toggle("has-relation", showRelation);
+  nameCell.classList.toggle("has-status", hasStatus);
+  nameCell.classList.toggle("has-bottom-marks", showRelation || hasStatus);
 
   if (showAddress) {
     const addrDiv = document.createElement("div");
@@ -214,7 +217,7 @@ export function buildGiftBookRows({
   slots = null,
   itemsPerPage,
   typeLabel,
-  giftItemLabel = "礼",
+  giftItemLabel = "礼品",
   mode,
   pageOffset = 0,
   hidePrivacy = false,
