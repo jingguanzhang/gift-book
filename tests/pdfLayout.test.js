@@ -12,7 +12,6 @@ import { processPdfData, renderGiftsPages } from "../src/services/export/pdf/pag
 import {
   drawClampedHorizontalText,
   drawCornerVerticalText,
-  drawCornerWrappedText,
   hasFontGlyph,
   resolveCharFont,
   splitFontRuns,
@@ -281,34 +280,49 @@ describe("语音播报提示与自定义 PDF 字体缓存", () => {
       };
     };
 
-    // 地址左上角：超长自动缩小字号
+    // 地址左上角竖排（mixed：汉字正立、ASCII 数字字母顺时针旋转 90°）：超长自动缩小字号并在限宽内换列
     const addrPage = makeRecorder();
-    drawCornerWrappedText(addrPage, "北京市朝阳区建国门外大街一号国贸大厦三期A座", mono, {
-      x: 10,
+    drawCornerVerticalText(addrPage, "北京市朝阳区建国门外大街12号国贸大厦三期A座", mono, {
+      xLeft: 10,
       yTop: 200,
-      maxWidth: 50,
-      maxHeight: 24,
-      initialFontSize: 9,
-      minFontSize: 4,
-      color: "c",
-    });
-    assert.ok(addrPage.texts.length >= 2);
-    assert.ok(addrPage.texts.every((t) => t.x === 10 && t.size < 9 && t.size >= 4));
-
-    // 电话右下角竖排：y 严格递减，超长自动缩放
-    const phonePage = makeRecorder();
-    drawCornerVerticalText(phonePage, "13800138000-123456", mono, {
-      xRight: 70,
-      yBottom: 20,
       maxWidth: 16,
       maxHeight: 80,
       initialFontSize: 9,
       minFontSize: 3.5,
       color: "c",
     });
-    assert.equal(phonePage.texts.length, 18);
-    assert.ok(phonePage.texts[0].size < 9);
-    assert.ok(phonePage.texts[0].y > phonePage.texts[1].y);
+    assert.ok(addrPage.texts.length >= 2);
+    assert.equal(addrPage.texts.map((t) => t.text).join(""), "北京市朝阳区建国门外大街12号国贸大厦三期A座");
+    assert.ok(addrPage.texts.every((t) => t.x >= 10 && t.x < 26 && t.y <= 200 && t.size < 9 && t.size >= 3.5));
+    const firstAddr = addrPage.texts[0];
+    const secondAddr = addrPage.texts[1];
+    assert.equal(firstAddr.rotate, undefined);
+    assert.equal(firstAddr.x, secondAddr.x);
+    assert.ok(firstAddr.y > secondAddr.y);
+    const numRun = addrPage.texts.find((t) => t.text === "12");
+    assert.ok(numRun, "地址中的连续数字应合并为单次顺时针旋转绘制");
+    assert.deepEqual(numRun.rotate, { type: "degrees", angle: -90 });
+    assert.ok(new Set(addrPage.texts.map((t) => Math.round(t.x))).size >= 2, "超长地址应在左上角向右换列");
+
+    // 电话右下角竖排：整串顺时针旋转 90° 从上往下读，优先缩小保持单列并贴合右下角
+    const phonePage = makeRecorder();
+    drawCornerVerticalText(phonePage, "13800138000123456", mono, {
+      xRight: 70,
+      yBottom: 20,
+      maxWidth: 16,
+      maxHeight: 80,
+      initialFontSize: 9,
+      minFontSize: 3.5,
+      letterSpacing: 0,
+      preferSingleColumn: true,
+      color: "c",
+    });
+    assert.equal(phonePage.texts.length, 1);
+    assert.equal(phonePage.texts[0].text, "13800138000123456");
+    assert.deepEqual(phonePage.texts[0].rotate, { type: "degrees", angle: -90 });
+    assert.ok(phonePage.texts[0].size < 9 && phonePage.texts[0].size >= 3.5);
+    assert.ok(phonePage.texts[0].x > 54 && phonePage.texts[0].x < 70);
+    assert.ok(Math.abs(phonePage.texts[0].y - (20 + mono.widthOfTextAtSize("13800138000123456", phonePage.texts[0].size))) < 0.01);
 
     // 关系底部最多 2 行，超长以省略号截断
     const relPage = makeRecorder();
@@ -394,6 +408,10 @@ describe("语音播报提示与自定义 PDF 字体缓存", () => {
     assert.ok(p1All.includes("老同学"));
     assert.equal(p1All.includes("13800138000"), false);
     assert.ok(p1All.includes("本页小计: ¥700.00"));
+    // 第1页地址位于左上角竖排（“朝”“阳”同 x 且 y 递减）
+    const chao = pages[0].texts.find((t) => t.text === "朝");
+    const yang = pages[0].texts.find((t) => t.text === "阳");
+    assert.ok(chao && yang && chao.x === yang.x && chao.y > yang.y);
     // 第2页跨页拆分后仍绘制李四与礼品“茶具”，且不重复计入金额
     assert.ok(p2All.includes("李") && p2All.includes("四"));
     assert.ok(p2All.includes("茶") && p2All.includes("具"));

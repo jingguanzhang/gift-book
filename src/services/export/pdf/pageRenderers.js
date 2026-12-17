@@ -6,7 +6,6 @@ import {
   drawCellText,
   drawClampedHorizontalText,
   drawCornerVerticalText,
-  drawCornerWrappedText,
   drawTextWithFallback,
   measureTextWithFallback,
   wrapPdfText,
@@ -221,31 +220,38 @@ export function renderGiftsPages(ctx, processed) {
         });
       }
 
+      const sideBottom = line2Y + 3 + (relationHeight > 0 ? relationHeight + 2 : 0);
+      const sideTop = line2Y + nameHeight - 3;
+      const sideMaxHeight = Math.max(16, sideTop - sideBottom);
+      const sideFreeWidth = (groupWidth - styles.name.fontSize) / 2 - 4;
+      const addressMaxWidth = Math.max(10, Math.min(groupWidth * (group.span === 2 ? 0.36 : 0.28), sideFreeWidth));
+      const phoneMaxWidth = Math.max(10, Math.min(groupWidth * 0.28, sideFreeWidth));
+
       if (remarkDisplay.address !== false && remark.address) {
-        drawCornerWrappedText(page, remark.address, metaFont, {
-          x: groupX + 4,
-          yTop: line2Y + nameHeight - 4,
-          maxWidth: groupWidth - 8,
-          maxHeight: Math.min(48, nameHeight * 0.24),
+        drawCornerVerticalText(page, remark.address, metaFont, {
+          xLeft: groupX + 3,
+          yTop: sideTop,
+          maxWidth: addressMaxWidth,
+          maxHeight: sideMaxHeight,
           initialFontSize: metaStyle.fontSize,
-          minFontSize: 4,
+          minFontSize: 3.5,
+          letterSpacing: 0.5,
           color: metaStyle.color,
-          align: "left",
           fallbackFonts,
           missingChars,
         });
       }
 
       if (remarkDisplay.phone !== false && remark.phone) {
-        const phoneBottom = line2Y + 3 + (relationHeight > 0 ? relationHeight + 2 : 0);
-        const phoneMaxHeight = Math.max(16, Math.min(nameHeight * 0.52, line2Y + nameHeight - phoneBottom - 8));
         drawCornerVerticalText(page, remark.phone, metaFont, {
           xRight: groupX + groupWidth - 3,
-          yBottom: phoneBottom,
-          maxWidth: Math.max(10, groupWidth * 0.22),
-          maxHeight: phoneMaxHeight,
+          yBottom: sideBottom,
+          maxWidth: phoneMaxWidth,
+          maxHeight: sideMaxHeight,
           initialFontSize: metaStyle.fontSize,
           minFontSize: 3.5,
+          letterSpacing: 0,
+          preferSingleColumn: true,
           color: metaStyle.color,
           fallbackFonts,
           missingChars,

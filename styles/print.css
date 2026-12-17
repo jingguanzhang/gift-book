@@ -169,13 +169,14 @@ body.printing #app-container {
     bottom: 3px;
   }
 
-  .name-cell.has-bottom-marks:not(.has-relation) .meta-phone {
-    bottom: 3px;
+  .name-cell,
+  .name-cell.has-bottom-marks:not(.has-relation) {
+    --meta-bottom-offset: 3px;
   }
 
-  .name-cell.has-relation .meta-phone,
-  .name-cell.has-relation.has-status .meta-phone {
-    bottom: calc(var(--custom-remark-meta-size, var(--remark-meta-font-size)) * 2.6 + 6px);
+  .name-cell.has-relation,
+  .name-cell.has-relation.has-status {
+    --meta-bottom-offset: calc(var(--custom-remark-meta-size, var(--remark-meta-font-size)) * 2.6 + 6px);
   }
 
   .amount-numeric {
