@@ -5,7 +5,9 @@ import { Registry } from "../src/core/registry.js";
 import { createAppStore } from "../src/core/store.js";
 import { buildCustomStyleDiff, resolveFieldFontFamily, resolvePdfStyles } from "../src/domain/style.js";
 import { GiftService } from "../src/services/giftService.js";
+import { hasCacheApi, hasLocalFontsApi } from "../src/shared/env.js";
 import { escapeHtml } from "../src/shared/escape.js";
+import { ModalManager } from "../src/ui/modal.js";
 
 function createFakeCrypto() {
   return {
@@ -121,5 +123,86 @@ describe("GiftService 解密守卫与切换取消", () => {
     const reg = new Registry("demo").register("a", { id: "a" });
     assert.equal(reg.has("a"), true);
     assert.deepEqual(reg.get("a"), { id: "a" });
+  });
+
+  it("ModalManager.triggerRole('secondary') 跳过 role='action' 辅助按钮，避免 Esc 误触作废/跳转", () => {
+    const makeClassList = (initial = []) => {
+      const set = new Set(initial);
+      return {
+        add: (...c) => c.forEach((x) => set.add(x)),
+        remove: (...c) => c.forEach((x) => set.delete(x)),
+        toggle: (c, force) => (force === undefined ? (set.has(c) ? set.delete(c) : set.add(c)) : force ? set.add(c) : set.delete(c)),
+        contains: (c) => set.has(c),
+      };
+    };
+    const makeEl = (tag = "div") => {
+      const el = {
+        tagName: tag.toUpperCase(),
+        className: "",
+        textContent: "",
+        dataset: {},
+        disabled: false,
+        style: {},
+        children: [],
+        listeners: {},
+        classList: makeClassList(),
+        appendChild(c) { this.children.push(c); return c; },
+        addEventListener(ev, fn) { (this.listeners[ev] ||= []).push(fn); },
+        click() { (this.listeners.click || []).forEach((fn) => fn()); },
+        querySelector(sel) {
+          const m = sel.match(/^button\[data-role="(.+)"\]$/);
+          if (m) return this.children.find((c) => c.tagName === "BUTTON" && c.dataset.role === m[1]) || null;
+          if (sel === "button:last-child") return [...this.children].reverse().find((c) => c.tagName === "BUTTON") || null;
+          return null;
+        },
+        set innerHTML(_) { this.children = []; },
+      };
+      return el;
+    };
+
+    const prevDocument = globalThis.document;
+    const prevNode = globalThis.Node;
+    globalThis.Node = class {};
+    globalThis.document = { body: { style: {} }, createElement: (t) => makeEl(t) };
+    try {
+      const container = makeEl();
+      const modal = new ModalManager({
+        container,
+        dialog: makeEl(),
+        titleEl: makeEl(),
+        contentEl: makeEl(),
+        actionsEl: makeEl(),
+      });
+      const clicked = [];
+      modal.open({
+        title: "详情",
+        content: "",
+        actions: [
+          { text: "作废此记录", role: "action", keepOpen: true, handler: () => clicked.push("abolish") },
+          { text: "关闭", role: "secondary", handler: () => clicked.push("close") },
+        ],
+      });
+      assert.equal(modal.triggerRole("secondary"), true);
+      assert.deepEqual(clicked, ["close"]);
+      assert.equal(modal.isOpen(), false);
+    } finally {
+      globalThis.document = prevDocument;
+      globalThis.Node = prevNode;
+    }
+  });
+
+  it("hasCacheApi 与 hasLocalFontsApi 在属性存在但值为 undefined 时返回 false", () => {
+    const prevWindow = globalThis.window;
+    try {
+      globalThis.window = { caches: undefined, queryLocalFonts: undefined };
+      assert.equal(hasCacheApi(), false);
+      assert.equal(hasLocalFontsApi(), false);
+
+      globalThis.window = { caches: {}, queryLocalFonts: () => Promise.resolve([]) };
+      assert.equal(hasCacheApi(), true);
+      assert.equal(hasLocalFontsApi(), true);
+    } finally {
+      globalThis.window = prevWindow;
+    }
   });
 });

@@ -121,7 +121,7 @@ export function openGiftDetailModal({ giftIndex, fromStats = false, store, giftS
                 text: "作废此记录",
                 icon: "ri-delete-bin-line mr-1",
                 className: "themed-button-secondary border px-4 py-2 rounded mr-auto",
-                role: "secondary",
+                role: "action",
                 keepOpen: true,
                 handler: () => openAbolishGiftFlow({ giftIndex, giftData: g, giftService, modal, notify }),
               },

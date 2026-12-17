@@ -7,7 +7,7 @@ export function isMobile() {
 }
 
 export function hasLocalFontsApi() {
-  return typeof window !== "undefined" && "queryLocalFonts" in window;
+  return typeof window !== "undefined" && typeof window.queryLocalFonts === "function";
 }
 
 export function hasSpeechApi() {
@@ -15,7 +15,7 @@ export function hasSpeechApi() {
 }
 
 export function hasCacheApi() {
-  return typeof window !== "undefined" && "caches" in window;
+  return typeof window !== "undefined" && "caches" in window && !!window.caches;
 }
 
 /**
