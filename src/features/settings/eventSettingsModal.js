@@ -97,7 +97,7 @@ export function openEventSettingsModal({ store, eventService, speechService, mod
       {
         text: "礼簿样式设置",
         className: "border px-4 py-2 rounded themed-button-secondary mr-auto",
-        role: "secondary",
+        role: "action",
         keepOpen: true,
         handler: () => onOpenStyleSettings(),
       },

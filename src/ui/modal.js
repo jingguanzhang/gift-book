@@ -33,7 +33,7 @@ export class ModalManager {
    *   subtitle?: string,
    *   subtitleClass?: string,
    *   content: string|Node,
-   *   actions?: Array<{ text: string, icon?: string, className?: string, id?: string, role?: "primary"|"secondary", disabled?: boolean, keepOpen?: boolean, handler?: () => void }>,
+   *   actions?: Array<{ text: string, icon?: string, className?: string, id?: string, role?: "primary"|"secondary"|"action", disabled?: boolean, keepOpen?: boolean, handler?: () => void }>,
    *   size?: "sm"|"md"|"lg",
    *   focusSelector?: string,
    *   focusPrimary?: boolean,

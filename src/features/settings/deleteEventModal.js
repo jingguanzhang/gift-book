@@ -60,7 +60,7 @@ export async function openDeleteEventFlow({ store, eventService, modal, notify, 
         text: "导出Excel备份",
         id: "btn-export-excel",
         className: "themed-button-secondary border px-4 py-2 rounded",
-        role: "secondary",
+        role: "action",
         keepOpen: true,
         handler: async () => {
           const exported = await onExportExcel();
