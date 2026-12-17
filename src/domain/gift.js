@@ -34,6 +34,43 @@ export function getGuestLevelOptions() {
 }
 
 /**
+ * 获取礼金记录的有效宾客等级（0 = 普宾，1..100 = 排序100..排序1）
+ * @param {object} record
+ */
+export function getEffectiveGuestLevel(record) {
+  if (record?.data?.guestLevel !== undefined && record.data.guestLevel !== null) {
+    return record.data.guestLevel;
+  }
+  return record?.guestLevelWeight ?? 0;
+}
+
+/**
+ * 将宾客等级转换为展示用排序号（100 -> 1 对应“排序1”，1 -> 100 对应“排序100”，0/普宾 -> null）
+ * @param {number} level
+ * @returns {number|null}
+ */
+export function guestLevelToRank(level) {
+  const maxRank = CONFIG.GUEST_LEVELS.length - 1;
+  if (!Number.isInteger(level) || level < 1 || level > maxRank) return null;
+  return maxRank + 1 - level;
+}
+
+/**
+ * 将用户输入的排序号解析为宾客等级（留空 -> 0 普宾，1..100 -> 100..1）
+ * @param {string|number|null|undefined} input
+ * @returns {{ valid: boolean, level: number }}
+ */
+export function rankToGuestLevel(input) {
+  const raw = input === null || input === undefined ? "" : String(input).trim();
+  if (raw === "") return { valid: true, level: 0 };
+  if (!/^\d+$/.test(raw)) return { valid: false, level: 0 };
+  const maxRank = CONFIG.GUEST_LEVELS.length - 1;
+  const rank = Number.parseInt(raw, 10);
+  if (!Number.isInteger(rank) || rank < 1 || rank > maxRank) return { valid: false, level: 0 };
+  return { valid: true, level: maxRank + 1 - rank };
+}
+
+/**
  * 构造写回 IndexedDB 的礼金记录，确保不含明文 data
  * @param {object} giftRecord
  * @param {object} [overrides]

@@ -1,6 +1,7 @@
 import { CONFIG } from "../../config/constants.js";
 import { APP_EVENTS } from "../../core/eventBus.js";
 import { mergePrintOptions } from "../../domain/event.js";
+import { computeTotals } from "../../domain/gift.js";
 import { isMobile } from "../../shared/env.js";
 
 /**
@@ -59,16 +60,24 @@ export class ExportService {
 
   /**
    * 准备打印/导出 PDF：确保数据已解密并计算是否需要分批
+   * @param {{ gifts?: Array<object>|null }} [options]
    */
-  async preparePrint() {
+  async preparePrint({ gifts: customGifts = null } = {}) {
     const event = this.store.get("currentEvent");
     if (!event) return { ok: false, error: "当前未打开事项。" };
 
-    await this.giftService.ensureAllDecrypted();
-    const gifts = this.store.get("gifts");
-    const activeCount = gifts.filter((g) => g.data && !g.data.abolished).length;
+    const hasCustom = Array.isArray(customGifts);
+    if (!hasCustom) {
+      await this.giftService.ensureAllDecrypted();
+    }
+    const gifts = hasCustom ? customGifts : this.store.get("gifts");
+    const totals = hasCustom ? computeTotals(gifts) : null;
+    const activeCount = hasCustom ? totals.totalGivers : gifts.filter((g) => g.data && !g.data.abolished).length;
     if (activeCount === 0) {
-      return { ok: false, info: "当前事项没有有效的礼金记录，无需打印。" };
+      return {
+        ok: false,
+        info: hasCustom ? "当前条件下没有有效的礼金记录，无需导出。" : "当前事项没有有效的礼金记录，无需打印。",
+      };
     }
 
     const threshold = CONFIG.PRINT_SPLIT_THRESHOLD;
@@ -77,7 +86,13 @@ export class ExportService {
     for (let i = 0; i < totalChunks; i++) {
       const start = i * threshold;
       const end = Math.min(start + threshold, gifts.length);
-      chunks.push({ start, end, partIndex: totalChunks > 1 ? i + 1 : null, totalParts: totalChunks > 1 ? totalChunks : null });
+      const chunk = { start, end, partIndex: totalChunks > 1 ? i + 1 : null, totalParts: totalChunks > 1 ? totalChunks : null };
+      if (hasCustom) {
+        chunk.giftsSubset = gifts.slice(start, end);
+        chunk.grandTotalAmount = totals.totalAmount;
+        chunk.grandTotalGivers = totals.totalGivers;
+      }
+      chunks.push(chunk);
     }
 
     return {
@@ -97,9 +112,18 @@ export class ExportService {
 
   /**
    * 执行某一段的打印/PDF 导出
-   * @param {{ start: number, end: number, partIndex?: number|null, totalParts?: number|null, engineId?: string }} params
+   * @param {{ start: number, end: number, partIndex?: number|null, totalParts?: number|null, engineId?: string, giftsSubset?: Array<object>, grandTotalAmount?: number, grandTotalGivers?: number }} params
    */
-  async runPrintExport({ start, end, partIndex = null, totalParts = null, engineId = null }) {
+  async runPrintExport({
+    start,
+    end,
+    partIndex = null,
+    totalParts = null,
+    engineId = null,
+    giftsSubset = null,
+    grandTotalAmount = null,
+    grandTotalGivers = null,
+  }) {
     if (this.store.get("isExporting")) {
       return { ok: false, busy: true, info: "正在生成 PDF，请勿重复操作..." };
     }
@@ -117,15 +141,20 @@ export class ExportService {
     this.bus.emit(APP_EVENTS.EXPORT_STATE_CHANGED, { exporting: true, engineId: targetEngineId });
 
     try {
-      await this.giftService.ensureRangeDecrypted(start, end);
-      const gifts = this.store.get("gifts");
+      let subset;
+      if (Array.isArray(giftsSubset)) {
+        subset = giftsSubset;
+      } else {
+        await this.giftService.ensureRangeDecrypted(start, end);
+        subset = this.store.get("gifts").slice(start, end);
+      }
       const result = await exporter.export({
         event,
-        giftsSubset: gifts.slice(start, end),
+        giftsSubset: subset,
         partIndex,
         totalParts,
-        grandTotalAmount: this.store.get("totalAmountCache"),
-        grandTotalGivers: this.store.get("totalGiversCache"),
+        grandTotalAmount: grandTotalAmount ?? this.store.get("totalAmountCache"),
+        grandTotalGivers: grandTotalGivers ?? this.store.get("totalGiversCache"),
       });
       return result || { ok: true };
     } catch (error) {

@@ -136,7 +136,7 @@ async function bootstrap() {
   });
 
   // 4. 跨功能交互回调
-  const openDetail = (giftIndex, { fromStats = false } = {}) => {
+  const openDetail = (giftIndex, { fromStats = false, statsState = null } = {}) => {
     openGiftDetailModal({
       giftIndex,
       fromStats,
@@ -144,7 +144,7 @@ async function bootstrap() {
       giftService,
       modal,
       notify: showToast,
-      onReturnStats: openStats,
+      onReturnStats: () => openStats(statsState),
     });
   };
 
@@ -159,13 +159,17 @@ async function bootstrap() {
     return false;
   };
 
-  const openStats = () => {
+  const openStats = (initialState = null) => {
     openStatsModal({
       store,
       giftService,
       modal,
+      bus,
+      notify: showToast,
+      initialState,
       onExportExcel: handleExportExcel,
-      onSelectGift: (idx) => openDetail(idx, { fromStats: true }),
+      onExportPdf: (orderedGifts) => handlePrint(orderedGifts),
+      onSelectGift: (idx, statsState) => openDetail(idx, { fromStats: true, statsState }),
     });
   };
 
@@ -184,8 +188,9 @@ async function bootstrap() {
     return false;
   };
 
-  const handlePrint = async () => {
-    const prep = await exportService.preparePrint();
+  const handlePrint = async (customGifts = null) => {
+    const giftsOverride = Array.isArray(customGifts) ? customGifts : null;
+    const prep = await exportService.preparePrint(giftsOverride ? { gifts: giftsOverride } : {});
     if (!prep.ok) {
       if (prep.info) showToast(prep.info, "info");
       else if (prep.error) showToast(prep.error, "error");
@@ -320,9 +325,9 @@ async function bootstrap() {
   // 6. 工具栏按钮与事件总线订阅
   const printBtn = $("print-btn");
   const printBtnDefaultHtml = printBtn.innerHTML;
-  printBtn.addEventListener("click", handlePrint);
+  printBtn.addEventListener("click", () => handlePrint());
   $("export-excel-btn").addEventListener("click", handleExportExcel);
-  $("stats-btn").addEventListener("click", openStats);
+  $("stats-btn").addEventListener("click", () => openStats());
   $("speech-toggle").addEventListener("change", (e) => {
     const enabled = e.target.checked;
     speechService.setEnabled(enabled);
@@ -365,7 +370,7 @@ async function bootstrap() {
   bindKeyboardShortcuts({
     isMainVisible: () => !mainScreen.classList.contains("hidden"),
     modal,
-    onPrint: handlePrint,
+    onPrint: () => handlePrint(),
     onPrevPage: () => {
       if (!prevBtn.disabled) giftService.changePage(-1);
     },

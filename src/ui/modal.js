@@ -34,7 +34,7 @@ export class ModalManager {
    *   subtitleClass?: string,
    *   content: string|Node,
    *   actions?: Array<{ text: string, icon?: string, className?: string, id?: string, role?: "primary"|"secondary"|"action", disabled?: boolean, keepOpen?: boolean, handler?: () => void }>,
-   *   size?: "sm"|"md"|"lg",
+   *   size?: "sm"|"md"|"lg"|"full",
    *   focusSelector?: string,
    *   focusPrimary?: boolean,
    *   onDismiss?: () => void,
@@ -61,8 +61,9 @@ export class ModalManager {
     this._onDismiss = onDismiss;
     this._onCleanup = onCleanup;
 
-    this.dialog.classList.remove("modal-large", "modal-medium");
-    if (size === "lg") this.dialog.classList.add("modal-large");
+    this.dialog.classList.remove("modal-large", "modal-medium", "modal-full");
+    if (size === "full") this.dialog.classList.add("modal-full");
+    else if (size === "lg") this.dialog.classList.add("modal-large");
     else if (size === "md") this.dialog.classList.add("modal-medium");
 
     this.titleEl.textContent = title || "";
@@ -179,7 +180,7 @@ export class ModalManager {
     this._onDismiss = null;
     this._runCleanup();
     this.container.classList.add("hidden");
-    this.dialog.classList.remove("modal-large", "modal-medium");
+    this.dialog.classList.remove("modal-large", "modal-medium", "modal-full");
     this.contentEl.innerHTML = "";
     this.actionsEl.innerHTML = "";
     this.actionsEl.classList.remove("hidden");
