@@ -290,63 +290,36 @@ export function drawCellText(page, text, font, options) {
 }
 
 /**
- * 在单元格左上角（或顶部居中）绘制自动换行并自适应缩放的小字（用于地址）
+ * 判断字符在 mixed 竖排模式下是否应顺时针旋转 90°（与 CSS text-orientation: mixed 对齐）
+ * ASCII 可打印字符（数字/英文字母/半角符号/空格）横躺从上往下读，中文与全角字符保持正立
  */
-export function drawCornerWrappedText(page, text, font, options) {
-  const {
-    x,
-    yTop,
-    maxWidth,
-    maxHeight,
-    initialFontSize = 9,
-    minFontSize = 4,
-    lineGapRatio = 0.2,
-    color,
-    align = "left",
-    fallbackFonts = [],
-    missingChars = null,
-  } = options;
-
-  const str = String(text || "").trim();
-  if (!str || maxWidth <= 0 || maxHeight <= 0) return 0;
-
-  let fontSize = initialFontSize;
-  let lines = [];
-  while (fontSize >= minFontSize) {
-    lines = wrapPdfText(str, font, fontSize, maxWidth, fallbackFonts).lines;
-    const lineHeight = fontSize * (1 + lineGapRatio);
-    if (lines.length * lineHeight <= maxHeight || fontSize <= minFontSize) break;
-    fontSize = Math.max(minFontSize, fontSize - 0.5);
-  }
-
-  const lineHeight = fontSize * (1 + lineGapRatio);
-  const maxVisibleLines = Math.max(1, Math.floor(maxHeight / lineHeight));
-  const visible = lines.slice(0, maxVisibleLines);
-
-  visible.forEach((line, idx) => {
-    const lineWidth = measureTextWithFallback(line, fontSize, font, fallbackFonts, missingChars);
-    let drawX = x;
-    if (align === "center") drawX = x + Math.max(0, (maxWidth - lineWidth) / 2);
-    else if (align === "right") drawX = x + Math.max(0, maxWidth - lineWidth);
-    const drawY = yTop - fontSize - idx * lineHeight;
-    drawTextWithFallback(page, line, { x: drawX, y: drawY, size: fontSize, font, color, fallbackFonts, missingChars });
-  });
-
-  return visible.length * lineHeight;
+function isSidewaysMixedChar(ch) {
+  return /^[\x20-\x7E]$/.test(ch);
 }
 
 /**
- * 在单元格右下角绘制竖排并自适应缩放的小字（用于电话）
+ * 获取顺时针旋转 90° 的 pdf-lib 旋转对象（PDF y 轴向上，-90° 即顺时针）
+ */
+function getRotateCw90() {
+  return globalThis.window?.PDFLib?.degrees?.(-90) ?? { type: "degrees", angle: -90 };
+}
+
+/**
+ * 在单元格角落（左上角地址 / 右下角电话）绘制 mixed 竖排并自适应缩放的小字
+ * 汉字正立、ASCII 数字与字母顺时针旋转 90° 从上往下读；超长时自动缩字并在限宽内向右换列
  */
 export function drawCornerVerticalText(page, text, font, options) {
   const {
+    xLeft,
     xRight,
+    yTop,
     yBottom,
     maxWidth,
     maxHeight,
     initialFontSize = 9,
     minFontSize = 3.5,
-    letterSpacing = 0.8,
+    letterSpacing = 0.5,
+    preferSingleColumn = false,
     color,
     fallbackFonts = [],
     missingChars = null,
@@ -355,49 +328,104 @@ export function drawCornerVerticalText(page, text, font, options) {
   const chars = Array.from(String(text || "").replace(/\r?\n/g, "").trim());
   if (chars.length === 0 || maxWidth <= 0 || maxHeight <= 0) return;
 
-  let fontSize = Math.min(initialFontSize, maxWidth);
-  let gap = letterSpacing;
-  const colHeight = (n, sz, g) => (n > 0 ? n * sz + (n - 1) * g : 0);
+  const resolvedChars = chars.map((char) => ({
+    char,
+    font: resolveCharFont(char, font, fallbackFonts, null),
+    sideways: isSidewaysMixedChar(char),
+  }));
 
-  while (fontSize > minFontSize && colHeight(chars.length, fontSize, gap) > maxHeight) {
-    fontSize = Math.max(minFontSize, fontSize - 0.5);
-  }
-  if (colHeight(chars.length, fontSize, gap) > maxHeight) {
-    gap = 0;
+  const layoutColumns = (size) => {
+    const columns = [];
+    let current = { items: [], height: 0 };
+    for (const entry of resolvedChars) {
+      const advance = entry.sideways ? entry.font.widthOfTextAtSize(entry.char, size) : size;
+      const prev = current.items[current.items.length - 1];
+      const gap = prev && !(prev.sideways && entry.sideways) ? letterSpacing : 0;
+      if (current.items.length > 0 && current.height + gap + advance > maxHeight) {
+        columns.push(current);
+        current = { items: [{ ...entry, advance, gapBefore: 0 }], height: advance };
+      } else {
+        current.items.push({ ...entry, advance, gapBefore: gap });
+        current.height += gap + advance;
+      }
+    }
+    if (current.items.length > 0) columns.push(current);
+    const colGap = Math.max(0.8, size * 0.12);
+    const totalWidth = columns.length * size + Math.max(0, columns.length - 1) * colGap;
+    return { columns, colGap, totalWidth };
+  };
+
+  let fontSize = Math.max(minFontSize, Math.min(initialFontSize, maxWidth));
+  let layout = layoutColumns(fontSize);
+
+  if (preferSingleColumn) {
+    while (fontSize > minFontSize && layout.columns.length > 1) {
+      fontSize = Math.max(minFontSize, Number((fontSize - 0.5).toFixed(2)));
+      layout = layoutColumns(fontSize);
+    }
   }
 
-  const step = fontSize + gap;
-  const perCol = Math.max(1, Math.floor((maxHeight + gap) / step));
-  const columns = [];
-  for (let i = 0; i < chars.length; i += perCol) {
-    columns.push(chars.slice(i, i + perCol));
+  while (fontSize > minFontSize && (layout.totalWidth > maxWidth || layout.columns.some((c) => c.height > maxHeight))) {
+    fontSize = Math.max(minFontSize, Number((fontSize - 0.5).toFixed(2)));
+    layout = layoutColumns(fontSize);
   }
 
-  while (fontSize > minFontSize && columns.length * fontSize + (columns.length - 1) * 1 > maxWidth) {
-    fontSize = Math.max(minFontSize, fontSize - 0.5);
-  }
-
-  const colGap = 1;
+  const { columns, colGap } = layout;
   const colStep = fontSize + colGap;
-  const totalCols = columns.length;
-  const leftMostX = xRight - (totalCols * fontSize + (totalCols - 1) * colGap);
-  const drawStep = fontSize + gap;
+  const maxVisibleCols = Math.max(1, Math.floor((maxWidth + colGap) / colStep));
+  const visibleCols = columns.slice(0, maxVisibleCols);
+  const renderedWidth = visibleCols.length * fontSize + Math.max(0, visibleCols.length - 1) * colGap;
+  const leftMostX = xLeft !== undefined ? xLeft : (xRight ?? 0) - renderedWidth;
+  const rotateCw90 = getRotateCw90();
 
-  columns.forEach((colChars, c) => {
-    const h = colHeight(colChars.length, fontSize, gap);
-    const colTopY = yBottom + h;
+  if (missingChars) {
+    for (const col of visibleCols) {
+      for (const item of col.items) {
+        resolveCharFont(item.char, font, fallbackFonts, missingChars);
+      }
+    }
+  }
+
+  visibleCols.forEach((col, c) => {
     const colX = leftMostX + c * colStep;
-    colChars.forEach((char, r) => {
-      const charFont = resolveCharFont(char, font, fallbackFonts, missingChars);
-      const charWidth = charFont.widthOfTextAtSize(char, fontSize);
-      page.drawText(char, {
-        x: colX + (fontSize - charWidth) / 2,
-        y: colTopY - fontSize - r * drawStep,
-        size: fontSize,
-        font: charFont,
-        color,
-      });
-    });
+    let cursorY = yTop !== undefined ? yTop : (yBottom ?? 0) + col.height;
+
+    for (let i = 0; i < col.items.length; ) {
+      const item = col.items[i];
+      cursorY -= item.gapBefore;
+
+      if (item.sideways) {
+        let runText = item.char;
+        let runAdvance = item.advance;
+        let j = i + 1;
+        while (j < col.items.length && col.items[j].sideways && col.items[j].font === item.font && col.items[j].gapBefore === 0) {
+          runText += col.items[j].char;
+          runAdvance += col.items[j].advance;
+          j += 1;
+        }
+        page.drawText(runText, {
+          x: colX + fontSize * 0.14,
+          y: cursorY,
+          size: fontSize,
+          font: item.font,
+          color,
+          rotate: rotateCw90,
+        });
+        cursorY -= runAdvance;
+        i = j;
+      } else {
+        const charWidth = item.font.widthOfTextAtSize(item.char, fontSize);
+        page.drawText(item.char, {
+          x: colX + (fontSize - charWidth) / 2,
+          y: cursorY - fontSize * 0.88,
+          size: fontSize,
+          font: item.font,
+          color,
+        });
+        cursorY -= item.advance;
+        i += 1;
+      }
+    }
   });
 }
 

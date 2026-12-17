@@ -55,17 +55,28 @@ export function populateNameCell(nameCell, giftData, options) {
   if (showAddress) {
     const addrDiv = document.createElement("div");
     addrDiv.className = "meta-address";
-    const factor = span === 2 ? 2 : 1;
-    const scale = pickTextScale(
-      remark.address,
-      [
-        [8 * factor, 1],
-        [14 * factor, 0.88],
-        [22 * factor, 0.76],
-        [32 * factor, 0.65],
-      ],
-      0.55
-    );
+    const scale =
+      span === 2
+        ? pickTextScale(
+            remark.address,
+            [
+              [18, 1],
+              [30, 0.9],
+              [46, 0.8],
+              [64, 0.7],
+            ],
+            0.6
+          )
+        : pickTextScale(
+            remark.address,
+            [
+              [14, 1],
+              [22, 0.88],
+              [34, 0.76],
+              [50, 0.66],
+            ],
+            0.56
+          );
     addrDiv.style.setProperty("--meta-scale", String(scale));
     addrDiv.textContent = remark.address;
     nameCell.appendChild(addrDiv);
@@ -82,12 +93,11 @@ export function populateNameCell(nameCell, giftData, options) {
     const scale = pickTextScale(
       remark.phone,
       [
-        [11, 1],
-        [15, 0.86],
-        [20, 0.72],
-        [28, 0.6],
+        [16, 1],
+        [24, 0.86],
+        [34, 0.74],
       ],
-      0.5
+      0.62
     );
     phoneDiv.style.setProperty("--meta-scale", String(scale));
     phoneDiv.textContent = remark.phone;
