@@ -6,10 +6,12 @@ import { ASSETS, CONFIG } from "../src/config/constants.js";
 import { getTheme, THEMES } from "../src/config/themes.js";
 import { createAppStore } from "../src/core/store.js";
 import { EventAssetCache } from "../src/infra/imageCache.js";
+import { waitForPrintResources } from "../src/services/export/browserPrintExporter.js";
 import { GiftRegistryPDF } from "../src/services/export/pdf/generator.js";
 import { hasFontGlyph, resolveCharFont, splitFontRuns, wrapPdfText } from "../src/services/export/pdf/textLayout.js";
 import { SpeechService } from "../src/services/speechService.js";
 import { StyleService } from "../src/services/styleService.js";
+import { ThemeApplier } from "../src/ui/themeApplier.js";
 
 const require = createRequire(import.meta.url);
 const ROOT = new URL("../", import.meta.url);
@@ -34,6 +36,20 @@ describe("静态资源与主题配置一致性", () => {
     assert.equal(solemn.assets.coverFront, "./assets/cover-front-solemn.jpg");
     assert.equal(solemn.styleDefaults.coverText.color, "#ffffff");
     assert.equal(solemn.pdfDefaults.coverText.color, "#ffffff");
+  });
+
+  it("SourceHanSerifCN-Heavy-LabelSubset.ttf 包含礼/贺/金/奠及常用红白事标签字形并保留兼容码位", () => {
+    const fontkit = require("../vendor/fontkit.umd.min.js");
+    const font = fontkit.create(readFileSync(new URL(ASSETS.fontLabel, ROOT)));
+    assert.equal(font.familyName, "Source Han Serif CN Heavy");
+    assert.equal(font.postscriptName, "SourceHanSerifCN-Heavy");
+    assert.equal(font.unitsPerEm, 2048);
+    assert.equal(font["OS/2"]?.usWeightClass, 900);
+    for (const ch of "礼贺金奠仪挽吊唁囍禮簿丧赙喜寿随赠敬") {
+      assert.equal(font.hasGlyphForCodePoint(ch.codePointAt(0)), true, `标签字体缺少字符: ${ch}`);
+    }
+    assert.equal(font.hasGlyphForCodePoint(0x2fa6), true);
+    assert.equal(font.hasGlyphForCodePoint(0xf90a), true);
   });
 });
 
@@ -128,6 +144,21 @@ describe("PDF 文本换行与字体回退", () => {
       assert.equal(gen.lastMissingChars.includes("焜"), false);
       assert.equal(gen.lastMissingChars.includes("東"), true);
       assert.equal(gen.lastMissingChars.includes("軍"), true);
+
+      // 使用新子集化的“奠仪”作为标签时，生成无报错且“奠/仪”不缺失
+      const genDian = new GiftRegistryPDF({
+        printCover: false,
+        printAppendix: false,
+        printSummary: false,
+        printEndPage: false,
+        backgroundImage: solemn.assets.pageBg,
+        giftLabel: "奠仪",
+        itemsPerPage: 12,
+        giftBookStyles: solemn.pdfDefaults,
+      });
+      const dianBytes = await genDian.generate([{ name: "张三", amount: 500, type: "现金", remark: null, amountText: "伍佰元整" }]);
+      assert.ok(dianBytes instanceof Uint8Array && dianBytes.length > 1000);
+      assert.deepEqual(genDian.lastMissingChars, []);
     } finally {
       globalThis.window = prevWindow;
       globalThis.fetch = prevFetch;
@@ -201,5 +232,69 @@ describe("语音播报提示与自定义 PDF 字体缓存", () => {
     });
     assert.equal(badExt.ok, false);
     assert.match(badExt.error, /\.ttf|\.otf/);
+  });
+
+  it("ThemeApplier 仅按当前主题预加载一次资源，waitForPrintResources 等待 decode 与 fonts.ready", async () => {
+    const prevDoc = globalThis.document;
+    const prevImg = globalThis.Image;
+    const prevRaf = globalThis.requestAnimationFrame;
+
+    const loaded = [];
+    let decoded = 0;
+    let fontsResolved = false;
+    globalThis.document = {
+      body: { className: "" },
+      fonts: {
+        ready: new Promise((resolve) =>
+          setTimeout(() => {
+            fontsResolved = true;
+            resolve();
+          }, 10)
+        ),
+      },
+    };
+    globalThis.Image = class FakeImage {
+      set src(val) {
+        this._src = val;
+        loaded.push(val);
+        queueMicrotask(() => this.onload?.());
+      }
+      decode() {
+        return new Promise((resolve) =>
+          setTimeout(() => {
+            decoded += 1;
+            resolve();
+          }, 5)
+        );
+      }
+    };
+    let rafCalls = 0;
+    globalThis.requestAnimationFrame = (cb) => {
+      rafCalls += 1;
+      queueMicrotask(cb);
+    };
+
+    try {
+      const applier = new ThemeApplier({ assetCache: {}, localFonts: { getFamilyMap: () => new Map() }, baseBodyClass: "base" });
+      applier.applyTheme("theme-solemn");
+      applier.applyTheme("theme-solemn"); // 重复切换同一主题不应重复请求
+      assert.equal(loaded.length, 3);
+      assert.ok(loaded.every((u) => u.includes("solemn")));
+
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      assert.equal(decoded, 3);
+
+      loaded.length = 0;
+      decoded = 0;
+      await waitForPrintResources(["./assets/page-bg-solemn.jpg", "./assets/page-bg-solemn.jpg", "./assets/cover-front-solemn.jpg"], 1000);
+      assert.equal(loaded.length, 2); // 去重
+      assert.equal(decoded, 2);
+      assert.equal(fontsResolved, true);
+      assert.equal(rafCalls, 2);
+    } finally {
+      globalThis.document = prevDoc;
+      globalThis.Image = prevImg;
+      globalThis.requestAnimationFrame = prevRaf;
+    }
   });
 });
