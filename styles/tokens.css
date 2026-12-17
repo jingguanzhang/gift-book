@@ -7,6 +7,15 @@
   font-display: swap;
 }
 
+/* 仅在打印/另存为 PDF 且未设置自定义字体时引用（浏览器按需懒加载，不影响主屏首屏加载） */
+@font-face {
+  font-family: "Ma Shan Zheng";
+  src: url("../assets/MaShanZheng-Regular.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* ==================== 主题变量（新增皮肤同步更新 src/config/themes.js） ==================== */
 :root,
 .theme-festive {

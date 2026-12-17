@@ -1,5 +1,6 @@
 import { CONFIG } from "../config/constants.js";
 import { DEFAULT_THEME_ID } from "../config/themes.js";
+import { formatCssFontFamily } from "../domain/style.js";
 import { GuestClientChannel } from "../infra/guestChannel.js";
 import { GuestQrCache } from "../infra/imageCache.js";
 import { GuestSettingsStorage } from "../infra/storage.js";
@@ -83,7 +84,21 @@ function bootstrapGuestScreen() {
     eventTitle.textContent = data.eventName || "礼簿";
 
     const itemsPerPage = Number(data.itemsPerPage) > 0 ? Number(data.itemsPerPage) : CONFIG.ITEMS_PER_PAGE;
-    document.documentElement.style.setProperty("--gift-grid-columns", String(itemsPerPage));
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty("--gift-grid-columns", String(itemsPerPage));
+
+    if (data.customFonts && typeof data.customFonts === "object") {
+      const mapping = [
+        ["--custom-name-font", data.customFonts.name],
+        ["--custom-type-font", data.customFonts.type],
+        ["--custom-amount-chinese-font", data.customFonts.amountChinese],
+      ];
+      for (const [prop, family] of mapping) {
+        const cssVal = formatCssFontFamily(family);
+        if (cssVal) rootStyle.setProperty(prop, cssVal);
+        else rootStyle.removeProperty(prop);
+      }
+    }
 
     const gifts = Array.isArray(data.gifts) ? data.gifts : [];
     const latestGiftId = gifts.length > 0 ? gifts[gifts.length - 1]?.id : null;

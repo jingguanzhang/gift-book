@@ -76,7 +76,9 @@ export async function openStyleSettingsModal({ store, styleService, modal, notif
   const textStyleHtml = STYLE_FIELD_CONFIGS.map((cfg) => {
     const custom = style[cfg.key] || {};
     const def = defaults[cfg.key];
-    const fontHtml = buildFontSelectHtml(cfg.key, custom.font || "", cachedFonts);
+    const fontHtml = buildFontSelectHtml(cfg.key, custom.font || "", cachedFonts, {
+      defaultLabel: cfg.defaultFontLabel || "系统默认字体",
+    });
 
     const inputsHtml =
       cfg.kind === "page-info"

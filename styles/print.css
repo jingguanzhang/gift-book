@@ -39,6 +39,7 @@ body.printing #modal-container {
     --print-theme-color: var(--custom-print-theme-color, var(--theme-print-color, #ec403c));
     --print-base-color: var(--custom-print-base-color, var(--theme-print-base-color, #1f2937));
     --print-base-font: var(--custom-print-base-font, "KaiTi", "楷体", serif);
+    --print-default-calligraphy-font: "Ma Shan Zheng", "KaiTi", "楷体", serif;
   }
 
   .theme-solemn #print-view {
@@ -133,14 +134,14 @@ body.printing #modal-container {
 
   .type-cell {
     color: var(--custom-type-color, var(--type-color)) !important;
-    font-family: var(--custom-type-font, var(--type-font-family)) !important;
+    font-family: var(--custom-type-font, "Source Han Serif CN Heavy", serif) !important;
     font-size: var(--custom-type-size, 18pt) !important;
     font-weight: bold;
   }
 
   .name-cell .name {
     color: var(--custom-name-color, var(--name-color)) !important;
-    font-family: var(--custom-name-font, var(--name-font-family)) !important;
+    font-family: var(--custom-name-font, var(--print-default-calligraphy-font)) !important;
     font-size: var(--custom-name-size, 18pt) !important;
     padding: 0;
   }
@@ -151,13 +152,13 @@ body.printing #modal-container {
 
   .amount-chinese {
     color: var(--custom-amount-chinese-color, var(--amount-chinese-color)) !important;
-    font-family: var(--custom-amount-chinese-font, var(--amount-chinese-font-family)) !important;
+    font-family: var(--custom-amount-chinese-font, var(--print-default-calligraphy-font)) !important;
     font-size: var(--custom-amount-chinese-size, 18pt) !important;
   }
 
   .gift-item-text {
     color: var(--custom-amount-chinese-color, var(--amount-chinese-color)) !important;
-    font-family: var(--custom-amount-chinese-font, var(--amount-chinese-font-family)) !important;
+    font-family: var(--custom-amount-chinese-font, var(--print-default-calligraphy-font)) !important;
     font-size: calc(var(--custom-amount-chinese-size, 18pt) * var(--gift-scale, 1)) !important;
   }
 
@@ -187,6 +188,25 @@ body.printing #modal-container {
   .amount-numeric {
     display: block;
     color: var(--print-base-color, #333) !important;
+  }
+
+  .amount-cell.corner-bottom-left .amount-numeric,
+  .amount-cell.corner-bottom-right .amount-numeric,
+  .amount-cell.corner-bottom-lift .amount-numeric {
+    width: 100%;
+    box-sizing: border-box;
+    line-height: 1.4;
+    padding-bottom: var(--corner-num-lift, 0mm);
+  }
+
+  .amount-cell.corner-bottom-left .amount-numeric {
+    text-align: right;
+    padding-right: 4px;
+  }
+
+  .amount-cell.corner-bottom-right .amount-numeric {
+    text-align: left;
+    padding-left: 4px;
   }
 
   .print-book-content {

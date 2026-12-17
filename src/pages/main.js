@@ -113,7 +113,7 @@ async function bootstrap() {
 
   const styleService = new StyleService({ store, bus, assetCache, localFonts, eventService, giftService });
   const speechService = new SpeechService({ store, speech: speechAdapter });
-  const guestSyncService = new GuestSyncService({ store, bus, channel: guestChannel });
+  const guestSyncService = new GuestSyncService({ store, bus, channel: guestChannel, localFonts });
 
   const backupService = new BackupService({
     store,

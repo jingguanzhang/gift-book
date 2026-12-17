@@ -1,4 +1,5 @@
 import { buildGiftSlotLayout, formatPositionLabel, groupPageSlots } from "../../../domain/pagination.js";
+import { resolveBottomNumericPlacement, resolveCornerMetaPlacement } from "../../../domain/style.js";
 import { formatLocalDateTime } from "../../../shared/date.js";
 import { formatCurrency, fromCents, toCents } from "../../../shared/money.js";
 import { formatVerticalName } from "../../../shared/privacy.js";
@@ -222,17 +223,28 @@ export function renderGiftsPages(ctx, processed) {
 
       const sideBottom = line2Y + 3 + (relationHeight > 0 ? relationHeight + 2 : 0);
       const sideTop = line2Y + nameHeight - 3;
-      const sideMaxHeight = Math.max(16, sideTop - sideBottom);
       const sideFreeWidth = (groupWidth - styles.name.fontSize) / 2 - 4;
       const addressMaxWidth = Math.max(10, Math.min(groupWidth * (group.span === 2 ? 0.36 : 0.28), sideFreeWidth));
       const phoneMaxWidth = Math.max(10, Math.min(groupWidth * 0.28, sideFreeWidth));
+      const showAddress = remarkDisplay.address !== false && Boolean(remark.address);
+      const showPhone = remarkDisplay.phone !== false && Boolean(remark.phone);
+      const metaPlacement = resolveCornerMetaPlacement({
+        startCol: group.startCol,
+        span: group.span,
+        itemsPerPage: options.itemsPerPage,
+        hasAddress: showAddress,
+        avoidCorners: true,
+        tableWidthRatio: tableWidth / pageWidth,
+      });
 
-      if (remarkDisplay.address !== false && remark.address) {
+      if (showAddress) {
+        const addressTop = Math.min(sideTop, line2Y + nameHeight - metaPlacement.addressTopRatio * pageHeight);
+        const addressMaxHeight = Math.max(16, addressTop - sideBottom);
         drawCornerVerticalText(page, remark.address, metaFont, {
-          xLeft: groupX + 3,
-          yTop: sideTop,
+          ...(metaPlacement.addressSide === "right" ? { xRight: groupX + groupWidth - 3 } : { xLeft: groupX + 3 }),
+          yTop: addressTop,
           maxWidth: addressMaxWidth,
-          maxHeight: sideMaxHeight,
+          maxHeight: addressMaxHeight,
           initialFontSize: metaStyle.fontSize,
           minFontSize: 3.5,
           letterSpacing: 0.5,
@@ -242,12 +254,14 @@ export function renderGiftsPages(ctx, processed) {
         });
       }
 
-      if (remarkDisplay.phone !== false && remark.phone) {
+      if (showPhone) {
+        const phoneTop = Math.min(sideTop, line2Y + nameHeight - metaPlacement.phoneTopRatio * pageHeight);
+        const phoneMaxHeight = Math.max(16, phoneTop - sideBottom);
         drawCornerVerticalText(page, remark.phone, metaFont, {
-          xRight: groupX + groupWidth - 3,
+          ...(metaPlacement.phoneSide === "left" ? { xLeft: groupX + 3 } : { xRight: groupX + groupWidth - 3 }),
           yBottom: sideBottom,
           maxWidth: phoneMaxWidth,
-          maxHeight: sideMaxHeight,
+          maxHeight: phoneMaxHeight,
           initialFontSize: metaStyle.fontSize,
           minFontSize: 3.5,
           letterSpacing: 0,
@@ -304,11 +318,26 @@ export function renderGiftsPages(ctx, processed) {
           fallbackFonts,
           missingChars,
         });
+        const numericText = `\u00A5${item.amount}`;
+        let numericFontSize = 12;
+        while (numericFontSize >= 6 && measureTextWithFallback(numericText, numericFontSize, fonts.formalFont, fallbackFonts) > colWidth * 0.9) {
+          numericFontSize -= 0.5;
+        }
+        const numericWidth = measureTextWithFallback(numericText, numericFontSize, fonts.formalFont, fallbackFonts);
+        const numericPlacement = resolveBottomNumericPlacement({
+          colIndex: group.startCol + sIdx,
+          itemsPerPage: options.itemsPerPage,
+          textWidthRatio: numericWidth / pageWidth,
+          tableWidthRatio: tableWidth / pageWidth,
+        });
+        const numericBottomOffset = Math.max(5, numericPlacement.liftRatio * pageHeight);
+        const extraBottom = Math.max(0, numericBottomOffset - 5);
+
         drawCellText(page, item.amountText, fonts.amountFont, {
           x: colX,
-          y: margin.bottom + numericAmountHeight,
+          y: margin.bottom + numericAmountHeight + extraBottom,
           cellWidth: colWidth,
-          cellHeight: chineseAmountHeight,
+          cellHeight: Math.max(24, chineseAmountHeight - extraBottom),
           initialFontSize: styles.amount.fontSize,
           minFontSize: 8,
           color: styles.amount.color,
@@ -317,15 +346,17 @@ export function renderGiftsPages(ctx, processed) {
           fallbackFonts,
           missingChars,
         });
-        drawCellText(page, `\u00A5${item.amount}`, fonts.formalFont, {
+        drawCellText(page, numericText, fonts.formalFont, {
           x: colX,
-          y: margin.bottom + 5,
+          y: margin.bottom + numericBottomOffset,
           cellWidth: colWidth,
           cellHeight: numericAmountHeight,
-          initialFontSize: 12,
+          initialFontSize: numericFontSize,
           minFontSize: 6,
           color: numericColor,
           isVertical: false,
+          align: numericPlacement.align,
+          horizontalPadding: 4,
           fallbackFonts,
           missingChars,
         });

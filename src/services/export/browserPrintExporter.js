@@ -4,7 +4,7 @@ import { getItemsPerPage, mergePrintOptions } from "../../domain/event.js";
 import { buildGiftSlotLayout, formatPositionLabel } from "../../domain/pagination.js";
 import { formatRemarkText, hasRemarkData } from "../../domain/remark.js";
 import { computeStatistics } from "../../domain/stats.js";
-import { resolveRemarkDisplay } from "../../domain/style.js";
+import { resolveFieldFontFamily, resolveRemarkDisplay } from "../../domain/style.js";
 import { formatLocalDateTime, getEventDateInfo } from "../../shared/date.js";
 import { escapeHtml } from "../../shared/escape.js";
 import { formatCurrency, fromCents, toCents } from "../../shared/money.js";
@@ -214,15 +214,24 @@ function preloadAndDecodeImage(url) {
 }
 
 /**
- * 等待打印所需图片（下载 + 解码）、网页字体就绪及下一帧绘制完成（带超时保护）
+ * 等待打印所需图片（下载 + 解码）、按需加载的网页字体就绪及下一帧绘制完成（带超时保护）
  * @param {string[]} urls
  * @param {number} [timeoutMs=4000]
+ * @param {string[]} [fontSpecs=[]]
  */
-export async function waitForPrintResources(urls, timeoutMs = 4000) {
+export async function waitForPrintResources(urls, timeoutMs = 4000, fontSpecs = []) {
   const uniqueUrls = [...new Set(urls.filter(Boolean))];
   const tasks = uniqueUrls.map(preloadAndDecodeImage);
-  if (typeof document !== "undefined" && document.fonts?.ready && typeof document.fonts.ready.then === "function") {
-    tasks.push(document.fonts.ready.catch(() => {}));
+  const uniqueFonts = [...new Set(fontSpecs.filter(Boolean))];
+  if (typeof document !== "undefined" && document.fonts) {
+    if (typeof document.fonts.load === "function") {
+      for (const spec of uniqueFonts) {
+        tasks.push(document.fonts.load(spec).catch(() => {}));
+      }
+    }
+    if (document.fonts.ready && typeof document.fonts.ready.then === "function") {
+      tasks.push(document.fonts.ready.catch(() => {}));
+    }
   }
   if (tasks.length > 0) {
     let timer;
@@ -354,7 +363,21 @@ export function createBrowserPrintExporter() {
           assetsToPreload.push(theme.assets.coverBack);
         }
 
-        waitForPrintResources(assetsToPreload).then(() => {
+        const customStyle = event.customStyle || {};
+        const hasCustomNameFont = Boolean(rootStyle?.getPropertyValue("--custom-name-font")?.trim() || resolveFieldFontFamily(customStyle, "name"));
+        const hasCustomAmountFont = Boolean(
+          rootStyle?.getPropertyValue("--custom-amount-chinese-font")?.trim() || resolveFieldFontFamily(customStyle, "amountChinese")
+        );
+        const hasCustomTypeFont = Boolean(rootStyle?.getPropertyValue("--custom-type-font")?.trim() || resolveFieldFontFamily(customStyle, "type"));
+        const fontsToLoad = [];
+        if (!hasCustomNameFont || !hasCustomAmountFont) {
+          fontsToLoad.push('400 24px "Ma Shan Zheng"');
+        }
+        if (!hasCustomTypeFont) {
+          fontsToLoad.push('900 24px "Source Han Serif CN Heavy"');
+        }
+
+        waitForPrintResources(assetsToPreload, 10000, fontsToLoad).then(() => {
           window.print();
           setTimeout(() => {
             document.body.classList.remove("printing");
