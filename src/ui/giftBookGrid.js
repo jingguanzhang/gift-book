@@ -1,7 +1,7 @@
 import { isGiftModified } from "../domain/audit.js";
 import { groupPageSlots } from "../domain/pagination.js";
 import { normalizeRemarkData } from "../domain/remark.js";
-import { DEFAULT_REMARK_DISPLAY } from "../domain/style.js";
+import { DEFAULT_REMARK_DISPLAY, resolveBottomNumericPlacement, resolveCornerMetaPlacement } from "../domain/style.js";
 import { amountToChinese } from "../shared/money.js";
 import { formatVerticalName, maskName } from "../shared/privacy.js";
 
@@ -28,11 +28,21 @@ function pickTextScale(text, thresholds, minScale) {
  *   hidePrivacy?: boolean,
  *   isLatest?: boolean,
  *   span?: 1|2,
+ *   startCol?: number,
+ *   itemsPerPage?: number,
  *   remarkDisplay?: { address?: boolean, relation?: boolean, phone?: boolean },
  * }} options
  */
 export function populateNameCell(nameCell, giftData, options) {
-  const { mode, hidePrivacy = false, isLatest = false, span = 1, remarkDisplay = DEFAULT_REMARK_DISPLAY } = options;
+  const {
+    mode,
+    hidePrivacy = false,
+    isLatest = false,
+    span = 1,
+    startCol,
+    itemsPerPage,
+    remarkDisplay = DEFAULT_REMARK_DISPLAY,
+  } = options;
   const isAbolished = mode !== "guest" && giftData.abolished === true;
   const isModified = mode !== "guest" && isGiftModified(giftData);
   const remark = mode !== "guest" ? normalizeRemarkData(giftData.remarkData) : {};
@@ -41,6 +51,14 @@ export function populateNameCell(nameCell, giftData, options) {
   const showPhone = mode !== "guest" && remarkDisplay.phone !== false && Boolean(remark.phone);
   const showRelation = mode !== "guest" && remarkDisplay.relation !== false && Boolean(remark.relation);
   const hasStatus = mode !== "guest" && (isModified || isAbolished);
+  const metaPlacement = resolveCornerMetaPlacement({
+    startCol,
+    span,
+    itemsPerPage,
+    hasAddress: showAddress,
+    avoidCorners: mode === "print",
+    tableWidthRatio: (297 - 19) / 297,
+  });
 
   const rawName = mode === "guest" ? maskName(giftData.name, hidePrivacy, isLatest) : String(giftData.name || "");
   const displayName = formatVerticalName(rawName);
@@ -54,7 +72,10 @@ export function populateNameCell(nameCell, giftData, options) {
 
   if (showAddress) {
     const addrDiv = document.createElement("div");
-    addrDiv.className = "meta-address";
+    addrDiv.className = `meta-address${metaPlacement.addressSide === "right" ? " meta-pos-right" : ""}`;
+    if (metaPlacement.addressTopRatio > 0) {
+      addrDiv.style.setProperty("--meta-address-top", `${(metaPlacement.addressTopRatio * 210).toFixed(1)}mm`);
+    }
     const scale =
       span === 2
         ? pickTextScale(
@@ -89,7 +110,10 @@ export function populateNameCell(nameCell, giftData, options) {
 
   if (showPhone) {
     const phoneDiv = document.createElement("div");
-    phoneDiv.className = "meta-phone";
+    phoneDiv.className = `meta-phone${metaPlacement.phoneSide === "left" ? " meta-pos-left" : ""}`;
+    if (metaPlacement.phoneTopRatio > 0) {
+      phoneDiv.style.setProperty("--meta-phone-top", `${(metaPlacement.phoneTopRatio * 210).toFixed(1)}mm`);
+    }
     const scale = pickTextScale(
       remark.phone,
       [
@@ -267,6 +291,8 @@ export function buildGiftBookRows({
         hidePrivacy,
         isLatest,
         span: group.span,
+        startCol: group.startCol,
+        itemsPerPage,
         remarkDisplay,
       });
       if (mode === "screen") {
@@ -301,6 +327,22 @@ export function buildGiftBookRows({
             isLatest,
             amountChinese: mode === "guest" ? slot.entry?.amountChinese : undefined,
           });
+          if (mode === "print") {
+            const numericText = `\u00A5${slotData.amount}`;
+            const estWidthMm = Math.max(7, numericText.length * 2.35);
+            const numericPlacement = resolveBottomNumericPlacement({
+              colIndex: usedCols,
+              itemsPerPage,
+              textWidthRatio: estWidthMm / 297,
+              tableWidthRatio: (297 - 19) / 297,
+            });
+            if (numericPlacement.align === "right") amountCell.classList.add("corner-bottom-left");
+            else if (numericPlacement.align === "left") amountCell.classList.add("corner-bottom-right");
+            if (numericPlacement.liftRatio > 0) {
+              amountCell.classList.add("corner-bottom-lift");
+              amountCell.style.setProperty("--corner-num-lift", `${(numericPlacement.liftRatio * 210).toFixed(1)}mm`);
+            }
+          }
           if (mode === "screen") {
             amountCell.dataset.giftIndex = String(slot.giftIndex);
             amountCell.dataset.slotKind = "money";

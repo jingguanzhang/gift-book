@@ -1,6 +1,6 @@
 import { DEFAULT_THEME_ID, getTheme } from "../config/themes.js";
 import { getItemsPerPage } from "../domain/event.js";
-import { resolveFieldFontFamily, STYLE_FIELD_CONFIGS } from "../domain/style.js";
+import { formatCssFontFamily, resolveFieldFontFamily, STYLE_FIELD_CONFIGS } from "../domain/style.js";
 import { revokeObjectUrl } from "../shared/download.js";
 
 /**
@@ -70,13 +70,13 @@ export class ThemeApplier {
         this._setOrRemove(root, "--custom-print-theme-color", pInfo.themeColor);
         this._setOrRemove(root, "--custom-print-base-color", pInfo.baseColor);
         const family = resolveFieldFontFamily(customStyle, "pageInfo", runtimeFonts);
-        this._setOrRemove(root, "--custom-print-base-font", family ? `"${family}"` : null);
+        this._setOrRemove(root, "--custom-print-base-font", formatCssFontFamily(family));
       } else {
         const cfg = customStyle[key] || {};
         this._setOrRemove(root, `--custom-${cssPrefix}-size`, cfg.size ? `${cfg.size}px` : null);
         this._setOrRemove(root, `--custom-${cssPrefix}-color`, cfg.color);
         const family = resolveFieldFontFamily(customStyle, key, runtimeFonts);
-        this._setOrRemove(root, `--custom-${cssPrefix}-font`, family ? `"${family}"` : null);
+        this._setOrRemove(root, `--custom-${cssPrefix}-font`, formatCssFontFamily(family));
       }
     }
 

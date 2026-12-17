@@ -4,9 +4,17 @@ import { createRequire } from "node:module";
 import { describe, it } from "node:test";
 import { ASSETS, CONFIG } from "../src/config/constants.js";
 import { getTheme, THEMES } from "../src/config/themes.js";
+import { APP_EVENTS, EventBus } from "../src/core/eventBus.js";
 import { createAppStore } from "../src/core/store.js";
+import {
+  formatCssFontFamily,
+  resolveBottomNumericPlacement,
+  resolveCornerMetaPlacement,
+  STYLE_FIELD_CONFIGS,
+} from "../src/domain/style.js";
 import { EventAssetCache } from "../src/infra/imageCache.js";
 import { waitForPrintResources } from "../src/services/export/browserPrintExporter.js";
+import { GuestSyncService } from "../src/services/guestSyncService.js";
 import { GiftRegistryPDF } from "../src/services/export/pdf/generator.js";
 import { processPdfData, renderGiftsPages } from "../src/services/export/pdf/pageRenderers.js";
 import {
@@ -408,7 +416,7 @@ describe("语音播报提示与自定义 PDF 字体缓存", () => {
     assert.ok(p1All.includes("老同学"));
     assert.equal(p1All.includes("13800138000"), false);
     assert.ok(p1All.includes("本页小计: ¥700.00"));
-    // 第1页地址位于左上角竖排（“朝”“阳”同 x 且 y 递减）
+    // 第1页首列地址因避让左上角花纹自动移至右上角竖排（“朝”“阳”同 x 且 y 递减）
     const chao = pages[0].texts.find((t) => t.text === "朝");
     const yang = pages[0].texts.find((t) => t.text === "阳");
     assert.ok(chao && yang && chao.x === yang.x && chao.y > yang.y);
@@ -484,6 +492,312 @@ describe("语音播报提示与自定义 PDF 字体缓存", () => {
       globalThis.document = prevDoc;
       globalThis.Image = prevImg;
       globalThis.requestAnimationFrame = prevRaf;
+    }
+  });
+
+  it("默认字体规则：PDF 姓名/金额默认马善政、标签思源宋体，自定义字体仅在显式选择时覆盖并同步副屏", async () => {
+    const prevWin = globalThis.window;
+    const prevFetch = globalThis.fetch;
+    globalThis.window = { PDFLib: { rgb: (r, g, b) => ({ r, g, b }) } };
+    try {
+      const defaultPdf = new GiftRegistryPDF({});
+      assert.equal(defaultPdf.options.mainFontUrl, ASSETS.fontMain);
+      assert.equal(defaultPdf.options.amountFontUrl, ASSETS.fontMain);
+      assert.equal(defaultPdf.options.giftLabelFontUrl, ASSETS.fontLabel);
+      assert.equal(defaultPdf.options.formalFontUrl, ASSETS.fontFormal);
+
+    // 验证样式配置标签与 CSS 声明
+    const nameCfg = STYLE_FIELD_CONFIGS.find((c) => c.key === "name");
+    const typeCfg = STYLE_FIELD_CONFIGS.find((c) => c.key === "type");
+    const amountCfg = STYLE_FIELD_CONFIGS.find((c) => c.key === "amountChinese");
+    assert.match(nameCfg.defaultFontLabel, /楷体.*马善政/);
+    assert.match(amountCfg.defaultFontLabel, /楷体.*马善政/);
+    assert.match(typeCfg.defaultFontLabel, /思源宋体/);
+
+    const tokensCss = readFileSync(new URL("styles/tokens.css", ROOT), "utf8");
+    const printCss = readFileSync(new URL("styles/print.css", ROOT), "utf8");
+    assert.match(tokensCss, /@font-face\s*\{[^}]*font-family:\s*"Ma Shan Zheng"[^}]*font-weight:\s*400 700/s);
+    assert.match(printCss, /--print-default-calligraphy-font:\s*"Ma Shan Zheng"/);
+    assert.match(printCss, /\.name-cell \.name[\s\S]*?var\(--custom-name-font,\s*var\(--print-default-calligraphy-font\)\)/);
+    assert.match(printCss, /\.amount-chinese[\s\S]*?var\(--custom-amount-chinese-font,\s*var\(--print-default-calligraphy-font\)\)/);
+    assert.match(printCss, /\.gift-item-text[\s\S]*?var\(--custom-amount-chinese-font,\s*var\(--print-default-calligraphy-font\)\)/);
+
+    // 验证 formatCssFontFamily 引号/反斜杠转义
+    assert.equal(formatCssFontFamily('My "Font" \\1'), '"My \\"Font\\" \\\\1"');
+    assert.equal(formatCssFontFamily("   "), null);
+
+    // 验证 waitForPrintResources 主动触发 document.fonts.load（去重且容忍失败）
+    const prevDoc = globalThis.document;
+    const prevRaf = globalThis.requestAnimationFrame;
+    const loadedFonts = [];
+    globalThis.document = {
+      fonts: {
+        load: (spec) => {
+          loadedFonts.push(spec);
+          return spec.includes("Missing") ? Promise.reject(new Error("404")) : Promise.resolve([]);
+        },
+        ready: Promise.resolve(),
+      },
+    };
+    globalThis.requestAnimationFrame = (cb) => queueMicrotask(cb);
+    try {
+      await waitForPrintResources([], 1000, [
+        '400 24px "Ma Shan Zheng"',
+        '400 24px "Ma Shan Zheng"',
+        '900 24px "Missing"',
+      ]);
+      assert.deepEqual(loadedFonts, ['400 24px "Ma Shan Zheng"', '900 24px "Missing"']);
+    } finally {
+      globalThis.document = prevDoc;
+      globalThis.requestAnimationFrame = prevRaf;
+    }
+
+    // 验证 GuestSyncService 订阅样式变更与进入事项并同步/清空 customFonts
+    const store = createAppStore();
+    const bus = new EventBus();
+    const sent = [];
+    const channel = { onReady: () => {}, sendUpdate: (payload) => sent.push(payload) };
+    const localFonts = { getFamilyMap: () => new Map([["FangSong-Regular", "FangSong"]]) };
+    new GuestSyncService({ store, bus, channel, localFonts });
+
+    store.setState({
+      currentEvent: {
+        id: 1,
+        name: "测试",
+        theme: "theme-festive",
+        customStyle: { name: { font: "FangSong-Regular", fontFamily: "FangSong" }, type: { font: "SimSun", fontFamily: "SimSun" } },
+      },
+      allGifts: [],
+      currentPage: 1,
+    });
+    bus.emit(APP_EVENTS.EVENT_ENTERED, {});
+    assert.equal(sent.length, 1);
+    assert.deepEqual(sent[0].customFonts, { name: "FangSong", type: "SimSun", amountChinese: null });
+
+    store.setState({
+      currentEvent: { id: 1, name: "测试", theme: "theme-festive", customStyle: {} },
+    });
+    bus.emit(APP_EVENTS.EVENT_STYLE_CHANGED, {});
+    assert.equal(sent.length, 2);
+    assert.deepEqual(sent[1].customFonts, { name: null, type: null, amountChinese: null });
+
+      // 验证 GiftRegistryPDF.generate 默认姓名与大写金额均走 ASSETS.fontMain（仅嵌入一次），仅自定义 name 时金额仍走 ASSETS.fontMain
+      const makeMockPdfEnv = () => {
+        const drawn = [];
+        const embedded = [];
+        globalThis.window = {
+          fontkit: {},
+          PDFLib: {
+            rgb: (r, g, b) => ({ r, g, b }),
+            degrees: (angle) => ({ angle }),
+            PDFDocument: {
+              create: async () => ({
+                registerFontkit: () => {},
+                embedFont: async (bytes) => {
+                  const tag = new TextDecoder().decode(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
+                  embedded.push(tag);
+                  return {
+                    tag,
+                    encodeText: (c) => [c.codePointAt(0)],
+                    widthOfTextAtSize: (t, s) => Array.from(t).length * s * 0.55,
+                    heightAtSize: (s) => s,
+                  };
+                },
+                addPage: () => ({
+                  getSize: () => ({ width: 841.89, height: 595.28 }),
+                  drawText: (text, opts) => drawn.push({ text, fontTag: opts.font?.tag }),
+                  drawLine: () => {},
+                  drawRectangle: () => {},
+                  drawImage: () => {},
+                }),
+                save: async () => new Uint8Array([1]),
+              }),
+            },
+          },
+        };
+        return { drawn, embedded };
+      };
+      globalThis.fetch = async (url) => ({ ok: true, arrayBuffer: async () => new TextEncoder().encode(url).buffer });
+      const sampleRows = [{ name: "张", amount: 100, amountText: "壹", abolished: false, remarkData: {} }];
+      const mockUrls = {
+        mainFontUrl: "mock://main.ttf",
+        giftLabelFontUrl: "mock://label.ttf",
+        formalFontUrl: "mock://formal.ttf",
+      };
+
+      const envDefault = makeMockPdfEnv();
+      await new GiftRegistryPDF({
+        ...mockUrls,
+        printCover: false,
+        printEndPage: false,
+        printAppendix: false,
+        printSummary: false,
+        backgroundImage: null,
+      }).generate(sampleRows);
+      assert.equal(envDefault.drawn.find((d) => d.text === "张")?.fontTag, mockUrls.mainFontUrl);
+      assert.equal(envDefault.drawn.find((d) => d.text === "壹")?.fontTag, mockUrls.mainFontUrl);
+      assert.equal(envDefault.drawn.find((d) => d.text === "贺")?.fontTag, mockUrls.giftLabelFontUrl);
+      assert.equal(envDefault.drawn.find((d) => d.text === "¥100")?.fontTag, mockUrls.formalFontUrl);
+      assert.equal(envDefault.embedded.filter((t) => t === mockUrls.mainFontUrl).length, 1);
+
+      const envCustom = makeMockPdfEnv();
+      await new GiftRegistryPDF({
+        ...mockUrls,
+        printCover: false,
+        printEndPage: false,
+        printAppendix: false,
+        printSummary: false,
+        backgroundImage: null,
+        customFontBytes: { name: new TextEncoder().encode("CUSTOM_NAME_FONT") },
+      }).generate(sampleRows);
+      assert.equal(envCustom.drawn.find((d) => d.text === "张")?.fontTag, "CUSTOM_NAME_FONT");
+      assert.equal(envCustom.drawn.find((d) => d.text === "壹")?.fontTag, mockUrls.mainFontUrl);
+    } finally {
+      globalThis.fetch = prevFetch;
+      globalThis.window = prevWin;
+    }
+  });
+
+  it("四角花纹避让：首列地址移至右上、电话移至左下，窄列附加顶部避让，底角小写金额向内对齐并上移", () => {
+    // 屏幕态不避让
+    assert.deepEqual(
+      resolveCornerMetaPlacement({ startCol: 0, itemsPerPage: 12, hasAddress: true, avoidCorners: false }),
+      { addressSide: "left", phoneSide: "right", addressTopRatio: 0, phoneTopRatio: 0 }
+    );
+
+    // 12 列打印/PDF 态
+    const col0Both = resolveCornerMetaPlacement({ startCol: 0, itemsPerPage: 12, hasAddress: true, avoidCorners: true });
+    assert.equal(col0Both.addressSide, "right");
+    assert.equal(col0Both.phoneSide, "left");
+    assert.ok(col0Both.addressTopRatio <= 0.025);
+    assert.ok(col0Both.phoneTopRatio > 0.08);
+
+    const col0PhoneOnly = resolveCornerMetaPlacement({ startCol: 0, itemsPerPage: 12, hasAddress: false, avoidCorners: true });
+    assert.equal(col0PhoneOnly.phoneSide, "right");
+    assert.ok(col0PhoneOnly.phoneTopRatio <= 0.025);
+
+    const colMid = resolveCornerMetaPlacement({ startCol: 5, itemsPerPage: 12, hasAddress: true, avoidCorners: true });
+    assert.deepEqual(colMid, { addressSide: "left", phoneSide: "right", addressTopRatio: 0, phoneTopRatio: 0 });
+
+    const colLast = resolveCornerMetaPlacement({ startCol: 11, itemsPerPage: 12, hasAddress: true, avoidCorners: true });
+    assert.equal(colLast.addressSide, "left");
+    assert.equal(colLast.phoneSide, "right");
+    assert.ok(colLast.addressTopRatio <= 0.025);
+    assert.ok(colLast.phoneTopRatio > 0.08);
+
+    // 20 列窄列：首列/次列/末列地址顶部避让花纹尾端
+    assert.ok(resolveCornerMetaPlacement({ startCol: 0, itemsPerPage: 20, hasAddress: true, avoidCorners: true }).addressTopRatio > 0);
+    assert.ok(resolveCornerMetaPlacement({ startCol: 1, itemsPerPage: 20, hasAddress: true, avoidCorners: true }).addressTopRatio > 0);
+    assert.ok(resolveCornerMetaPlacement({ startCol: 19, itemsPerPage: 20, hasAddress: true, avoidCorners: true }).addressTopRatio > 0);
+
+    // 底角小写金额对齐与上移
+    const numLeft = resolveBottomNumericPlacement({ colIndex: 0, itemsPerPage: 12 });
+    const numMid = resolveBottomNumericPlacement({ colIndex: 5, itemsPerPage: 12 });
+    const numRight = resolveBottomNumericPlacement({ colIndex: 11, itemsPerPage: 12 });
+    assert.equal(numLeft.align, "right");
+    assert.ok(numLeft.liftRatio > 0);
+    assert.equal(numMid.align, "center");
+    assert.equal(numMid.liftRatio, 0);
+    assert.equal(numRight.align, "left");
+    assert.ok(numRight.liftRatio > 0);
+
+    // 真实 renderGiftsPages 坐标验证（12 列，第 0/1/11 列均含地址与电话）
+    const makeFont = () => ({
+      encodeText: (c) => [c.codePointAt(0)],
+      widthOfTextAtSize: (t, s) => Array.from(t).length * s * 0.55,
+      heightAtSize: (s) => s,
+    });
+    const font = makeFont();
+    const prevWin = globalThis.window;
+    globalThis.window = { PDFLib: { degrees: (angle) => ({ angle }) } };
+    try {
+    const pages = [];
+    const pdfDoc = {
+      addPage: () => {
+        const p = {
+          texts: [],
+          lines: [],
+          getSize: () => ({ width: 841.89, height: 595.28 }),
+          drawText: (text, opts) => p.texts.push({ text, ...opts }),
+          drawLine: () => {},
+          drawRectangle: () => {},
+          drawImage: () => {},
+        };
+        pages.push(p);
+        return p;
+      },
+    };
+    const rows = Array.from({ length: 12 }, (_, idx) => ({
+      name: `宾${idx}`,
+      amount: 100 + idx,
+      amountText: "壹佰元整",
+      abolished: false,
+      remarkData:
+        idx === 0
+          ? { address: "甲街", phone: "111" }
+          : idx === 1
+            ? { address: "乙街", phone: "222" }
+            : idx === 11
+              ? { address: "丙街", phone: "333" }
+              : {},
+    }));
+    const processed = processPdfData(rows, { itemsPerPage: 12 });
+    const pageSize = [841.89, 595.28];
+    const margin = { top: 28, bottom: 35, left: 30, right: 30 };
+    const colWidth = (pageSize[0] - 60) / 12;
+    renderGiftsPages(
+      {
+        pdfDoc,
+        fonts: { mainFont: font, giftLabelFont: font, formalFont: font, amountFont: font, remarkMetaFont: font },
+        images: {},
+        options: { itemsPerPage: 12, giftLabel: "贺礼", giftItemLabel: "礼品", letterSpacing: 4, showPageNumber: false },
+        pageSize,
+        mainPageMargins: margin,
+        footerMargins: { left: 30, right: 30, bottom: 15 },
+        styles: {
+          name: { fontSize: 22, color: {} },
+          label: { fontSize: 18, color: {} },
+          amount: { fontSize: 20, color: {} },
+          remarkMeta: { fontSize: 9, color: {} },
+          pageInfo: { themeColor: {}, baseColor: {} },
+        },
+        colors: { black: {}, red: {}, gray: {} },
+      },
+      processed
+    );
+
+    const texts = pages[0].texts;
+    const colCenter = (c) => margin.left + (c + 0.5) * colWidth;
+
+    // 首列：甲（地址）移至右半侧，111（电话）移至左半侧
+    const jia = texts.find((t) => t.text === "甲");
+    const p1 = texts.find((t) => t.text === "111");
+    assert.ok(jia && jia.x > colCenter(0));
+    assert.ok(p1 && p1.x < colCenter(0));
+
+    // 第 1 列：乙（地址）保持左半侧，222（电话）保持右半侧
+    const yi = texts.find((t) => t.text === "乙");
+    const p2 = texts.find((t) => t.text === "222");
+    assert.ok(yi && yi.x < colCenter(1));
+    assert.ok(p2 && p2.x > colCenter(1));
+
+    // 末列：丙（地址）保持左半侧，333（电话）保持右半侧
+    const bing = texts.find((t) => t.text === "丙");
+    const p3 = texts.find((t) => t.text === "333");
+    assert.ok(bing && bing.x < colCenter(11));
+    assert.ok(p3 && p3.x > colCenter(11));
+
+    // 底部小写金额：col 0 右移且上移，col 11 左移且上移
+    const amt0 = texts.find((t) => t.text === "¥100");
+    const amt1 = texts.find((t) => t.text === "¥101");
+    const amt11 = texts.find((t) => t.text === "¥111");
+    assert.ok(amt0 && amt1 && amt11);
+    assert.ok(amt0.x - (margin.left + 0 * colWidth) > amt1.x - (margin.left + 1 * colWidth));
+    assert.ok(amt11.x - (margin.left + 11 * colWidth) < amt1.x - (margin.left + 1 * colWidth));
+    assert.ok(amt0.y > amt1.y);
+    assert.ok(amt11.y > amt1.y);
+    } finally {
+      globalThis.window = prevWin;
     }
   });
 });

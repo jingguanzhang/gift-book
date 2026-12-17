@@ -147,6 +147,8 @@ export function drawCellText(page, text, font, options) {
     color,
     isVertical,
     letterSpacing = 4,
+    align = "center",
+    horizontalPadding = 4,
     fallbackFonts = [],
     missingChars = null,
   } = options;
@@ -159,8 +161,11 @@ export function drawCellText(page, text, font, options) {
       fontSize -= 0.5;
     }
     const textWidth = measureTextWithFallback(str, fontSize, font, fallbackFonts, missingChars);
+    let drawX = x + (cellWidth - textWidth) / 2;
+    if (align === "left") drawX = x + horizontalPadding;
+    else if (align === "right") drawX = x + Math.max(horizontalPadding, cellWidth - horizontalPadding - textWidth);
     drawTextWithFallback(page, str, {
-      x: x + (cellWidth - textWidth) / 2,
+      x: drawX,
       y: y + (cellHeight - fontSize) / 2,
       size: fontSize,
       font,

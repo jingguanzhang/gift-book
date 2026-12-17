@@ -141,7 +141,6 @@
 .meta-address,
 .meta-phone {
   position: absolute;
-  top: 3px;
   bottom: var(--meta-bottom-offset);
   writing-mode: vertical-lr;
   text-orientation: mixed;
@@ -158,9 +157,15 @@
 }
 
 .meta-address {
+  top: var(--meta-address-top, 3px);
   left: 2px;
   max-width: 28%;
   text-align: start;
+}
+
+.meta-address.meta-pos-right {
+  left: auto;
+  right: 2px;
 }
 
 .name-cell-merged .meta-address {
@@ -168,9 +173,15 @@
 }
 
 .meta-phone {
+  top: var(--meta-phone-top, 3px);
   right: 2px;
   max-width: 28%;
   text-align: end;
+}
+
+.meta-phone.meta-pos-left {
+  right: auto;
+  left: 2px;
 }
 
 .gift-item-cell {

@@ -58,7 +58,7 @@ export class GiftRegistryPDF {
     };
 
     this.options = { ...defaults, ...options };
-    this.options.amountFontUrl = this.options.amountFontUrl || this.options.formalFontUrl;
+    this.options.amountFontUrl = this.options.amountFontUrl || this.options.mainFontUrl;
     this.options.coverFontUrl = this.options.coverFontUrl || this.options.formalFontUrl;
 
     this.pdfLib = window.PDFLib;
@@ -114,7 +114,7 @@ export class GiftRegistryPDF {
     const mainFont = await resolveFont(this.options.mainFontUrl, customBytes.name);
     const giftLabelFont = (await resolveFont(this.options.giftLabelFontUrl, customBytes.label)) || mainFont;
     const formalFont = (await resolveFont(this.options.formalFontUrl, customBytes.pageInfo)) || mainFont;
-    const amountFont = (await resolveFont(this.options.amountFontUrl, customBytes.amount)) || formalFont;
+    const amountFont = (await resolveFont(this.options.amountFontUrl, customBytes.amount)) || mainFont;
     const coverFont = (await resolveFont(this.options.coverFontUrl, customBytes.cover)) || formalFont;
     const remarkMetaFont = (await resolveFont(null, customBytes.remarkMeta)) || formalFont;
 
