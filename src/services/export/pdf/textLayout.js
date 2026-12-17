@@ -171,19 +171,63 @@ export function drawCellText(page, text, font, options) {
     return;
   }
 
-  const chars = Array.from(str);
+  const normalizedStr = str.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const hasExplicitBreaks = normalizedStr.includes("\n");
+  const chars = Array.from(normalizedStr.replace(/\n/g, ""));
   if (chars.length === 0) return;
 
   const cellHeight90 = cellHeight * 0.9;
   const cellWidth90 = cellWidth * 0.9;
+  const calcHeight = (count, size) => (count > 0 ? count * size + (count - 1) * letterSpacing : 0);
+  const calcWidth = (cols, size) => (cols > 0 ? cols * size + (cols - 1) * letterSpacing : 0);
+
+  if (hasExplicitBreaks) {
+    const rawCols = normalizedStr
+      .split("\n")
+      .map((line) => Array.from(line))
+      .filter((col) => col.length > 0);
+    let finalFontSize = initialFontSize;
+    const maxLen = Math.max(...rawCols.map((c) => c.length));
+    while (finalFontSize > minFontSize && (calcHeight(maxLen, finalFontSize) > cellHeight90 || calcWidth(rawCols.length, finalFontSize) > cellWidth90)) {
+      finalFontSize -= 0.5;
+    }
+    if (finalFontSize < minFontSize) finalFontSize = minFontSize;
+    const perColLimit = Math.max(1, Math.floor((cellHeight90 + letterSpacing) / (finalFontSize + letterSpacing)));
+    const columns = [];
+    for (const col of rawCols) {
+      for (let i = 0; i < col.length; i += perColLimit) {
+        columns.push(col.slice(i, i + perColLimit));
+      }
+    }
+    const maxColLen = Math.max(...columns.map((c) => c.length));
+    while (finalFontSize > minFontSize && calcWidth(columns.length, finalFontSize) > cellWidth90) {
+      finalFontSize -= 0.5;
+    }
+    const blockHeight = calcHeight(maxColLen, finalFontSize);
+    const blockWidth = calcWidth(columns.length, finalFontSize);
+    const blockLeft = x + (cellWidth - blockWidth) / 2;
+    const blockTop = y + (cellHeight + blockHeight) / 2;
+    columns.forEach((colChars, c) => {
+      colChars.forEach((char, r) => {
+        const charFont = resolveCharFont(char, font, fallbackFonts, missingChars);
+        const charWidth = charFont.widthOfTextAtSize(char, finalFontSize);
+        page.drawText(char, {
+          x: blockLeft + c * (finalFontSize + letterSpacing) + (finalFontSize - charWidth) / 2,
+          y: blockTop - finalFontSize - r * (finalFontSize + letterSpacing),
+          size: finalFontSize,
+          font: charFont,
+          color,
+        });
+      });
+    });
+    return;
+  }
+
   const baseMaxCharsPerCol = Math.max(1, Math.floor((cellHeight90 + letterSpacing) / (initialFontSize + letterSpacing)));
 
   let finalFontSize = initialFontSize;
   let finalColCount = 1;
   let finalCharsPerColForHeight = chars.length;
-
-  const calcHeight = (count, size) => (count > 0 ? count * size + (count - 1) * letterSpacing : 0);
-  const calcWidth = (cols, size) => (cols > 0 ? cols * size + (cols - 1) * letterSpacing : 0);
 
   const shrinkToFit = (cols, perCol) => {
     while (finalFontSize > minFontSize && (calcHeight(perCol, finalFontSize) > cellHeight90 || calcWidth(cols, finalFontSize) > cellWidth90)) {
@@ -243,4 +287,180 @@ export function drawCellText(page, text, font, options) {
       });
     });
   }
+}
+
+/**
+ * 在单元格左上角（或顶部居中）绘制自动换行并自适应缩放的小字（用于地址）
+ */
+export function drawCornerWrappedText(page, text, font, options) {
+  const {
+    x,
+    yTop,
+    maxWidth,
+    maxHeight,
+    initialFontSize = 9,
+    minFontSize = 4,
+    lineGapRatio = 0.2,
+    color,
+    align = "left",
+    fallbackFonts = [],
+    missingChars = null,
+  } = options;
+
+  const str = String(text || "").trim();
+  if (!str || maxWidth <= 0 || maxHeight <= 0) return 0;
+
+  let fontSize = initialFontSize;
+  let lines = [];
+  while (fontSize >= minFontSize) {
+    lines = wrapPdfText(str, font, fontSize, maxWidth, fallbackFonts).lines;
+    const lineHeight = fontSize * (1 + lineGapRatio);
+    if (lines.length * lineHeight <= maxHeight || fontSize <= minFontSize) break;
+    fontSize = Math.max(minFontSize, fontSize - 0.5);
+  }
+
+  const lineHeight = fontSize * (1 + lineGapRatio);
+  const maxVisibleLines = Math.max(1, Math.floor(maxHeight / lineHeight));
+  const visible = lines.slice(0, maxVisibleLines);
+
+  visible.forEach((line, idx) => {
+    const lineWidth = measureTextWithFallback(line, fontSize, font, fallbackFonts, missingChars);
+    let drawX = x;
+    if (align === "center") drawX = x + Math.max(0, (maxWidth - lineWidth) / 2);
+    else if (align === "right") drawX = x + Math.max(0, maxWidth - lineWidth);
+    const drawY = yTop - fontSize - idx * lineHeight;
+    drawTextWithFallback(page, line, { x: drawX, y: drawY, size: fontSize, font, color, fallbackFonts, missingChars });
+  });
+
+  return visible.length * lineHeight;
+}
+
+/**
+ * 在单元格右下角绘制竖排并自适应缩放的小字（用于电话）
+ */
+export function drawCornerVerticalText(page, text, font, options) {
+  const {
+    xRight,
+    yBottom,
+    maxWidth,
+    maxHeight,
+    initialFontSize = 9,
+    minFontSize = 3.5,
+    letterSpacing = 0.8,
+    color,
+    fallbackFonts = [],
+    missingChars = null,
+  } = options;
+
+  const chars = Array.from(String(text || "").replace(/\r?\n/g, "").trim());
+  if (chars.length === 0 || maxWidth <= 0 || maxHeight <= 0) return;
+
+  let fontSize = Math.min(initialFontSize, maxWidth);
+  let gap = letterSpacing;
+  const colHeight = (n, sz, g) => (n > 0 ? n * sz + (n - 1) * g : 0);
+
+  while (fontSize > minFontSize && colHeight(chars.length, fontSize, gap) > maxHeight) {
+    fontSize = Math.max(minFontSize, fontSize - 0.5);
+  }
+  if (colHeight(chars.length, fontSize, gap) > maxHeight) {
+    gap = 0;
+  }
+
+  const step = fontSize + gap;
+  const perCol = Math.max(1, Math.floor((maxHeight + gap) / step));
+  const columns = [];
+  for (let i = 0; i < chars.length; i += perCol) {
+    columns.push(chars.slice(i, i + perCol));
+  }
+
+  while (fontSize > minFontSize && columns.length * fontSize + (columns.length - 1) * 1 > maxWidth) {
+    fontSize = Math.max(minFontSize, fontSize - 0.5);
+  }
+
+  const colGap = 1;
+  const colStep = fontSize + colGap;
+  const totalCols = columns.length;
+  const leftMostX = xRight - (totalCols * fontSize + (totalCols - 1) * colGap);
+  const drawStep = fontSize + gap;
+
+  columns.forEach((colChars, c) => {
+    const h = colHeight(colChars.length, fontSize, gap);
+    const colTopY = yBottom + h;
+    const colX = leftMostX + c * colStep;
+    colChars.forEach((char, r) => {
+      const charFont = resolveCharFont(char, font, fallbackFonts, missingChars);
+      const charWidth = charFont.widthOfTextAtSize(char, fontSize);
+      page.drawText(char, {
+        x: colX + (fontSize - charWidth) / 2,
+        y: colTopY - fontSize - r * drawStep,
+        size: fontSize,
+        font: charFont,
+        color,
+      });
+    });
+  });
+}
+
+/**
+ * 裁剪文本行并附加省略号使其不超过 maxWidth
+ */
+function truncateLineWithEllipsis(line, font, fontSize, maxWidth, fallbackFonts) {
+  const ellipsis = "…";
+  const ellipsisWidth = measureTextWithFallback(ellipsis, fontSize, font, fallbackFonts);
+  const chars = Array.from(String(line || ""));
+  while (chars.length > 0 && measureTextWithFallback(chars.join(""), fontSize, font, fallbackFonts) + ellipsisWidth > maxWidth) {
+    chars.pop();
+  }
+  return `${chars.join("")}${ellipsis}`;
+}
+
+/**
+ * 在单元格底部绘制自适应字号、最多 maxLines 行且超长自动省略号的水平文本（用于关系）
+ * @returns {number} 实际绘制块高度
+ */
+export function drawClampedHorizontalText(page, text, font, options) {
+  const {
+    x,
+    yBottom,
+    maxWidth,
+    initialFontSize = 9,
+    minFontSize = 4.5,
+    maxLines = 2,
+    lineGapRatio = 0.2,
+    color,
+    align = "center",
+    fallbackFonts = [],
+    missingChars = null,
+  } = options;
+
+  const str = String(text || "").replace(/\r?\n+/g, " ").trim();
+  if (!str || maxWidth <= 0) return 0;
+
+  let fontSize = initialFontSize;
+  let lines = [];
+  while (fontSize >= minFontSize) {
+    lines = wrapPdfText(str, font, fontSize, maxWidth, fallbackFonts).lines;
+    if (lines.length <= maxLines || fontSize <= minFontSize) break;
+    fontSize = Math.max(minFontSize, fontSize - 0.5);
+  }
+
+  let finalLines = lines.slice(0, maxLines);
+  if (lines.length > maxLines) {
+    finalLines[maxLines - 1] = truncateLineWithEllipsis(finalLines[maxLines - 1], font, fontSize, maxWidth, fallbackFonts);
+  }
+
+  const lineHeight = fontSize * (1 + lineGapRatio);
+  const totalHeight = finalLines.length * lineHeight;
+  const topY = yBottom + totalHeight;
+
+  finalLines.forEach((line, idx) => {
+    const lineWidth = measureTextWithFallback(line, fontSize, font, fallbackFonts, missingChars);
+    let drawX = x;
+    if (align === "center") drawX = x + Math.max(0, (maxWidth - lineWidth) / 2);
+    else if (align === "right") drawX = x + Math.max(0, maxWidth - lineWidth);
+    const drawY = topY - fontSize - idx * lineHeight;
+    drawTextWithFallback(page, line, { x: drawX, y: drawY, size: fontSize, font, color, fallbackFonts, missingChars });
+  });
+
+  return totalHeight;
 }

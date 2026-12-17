@@ -13,7 +13,15 @@ import {
   validateGiftInput,
   wrapEncryptedGift,
 } from "../domain/gift.js";
-import { clampPage, getInitialPage, getPageForIndex, getPageRange, getTotalPages } from "../domain/pagination.js";
+import {
+  buildGiftSlotLayout,
+  clampPage,
+  getGiftSlotCount,
+  getInitialPage,
+  getPageForIndex,
+  getPageRange,
+  getRecordIndexRangeForSlotPage,
+} from "../domain/pagination.js";
 import { computeStatistics } from "../domain/stats.js";
 import { scheduleIdle, waitForIdle } from "../shared/env.js";
 import { addAmount, fromCents, toCents } from "../shared/money.js";
@@ -39,6 +47,12 @@ export class GiftService {
     this.giftRepo = giftRepo;
     this.crypto = crypto;
     this.authService = authService;
+    this._followTailOnLoad = false;
+  }
+
+  _getSlotLayout(event = this.store.get("currentEvent")) {
+    const pageSize = getItemsPerPage(event);
+    return buildGiftSlotLayout(this.store.get("gifts"), pageSize);
   }
 
   /**
@@ -54,7 +68,9 @@ export class GiftService {
 
     const gifts = rawRecords.map(wrapEncryptedGift);
     const pageSize = getItemsPerPage(event);
-    const initialPage = getInitialPage(gifts.length, pageSize, isEventEnded(event));
+    const ended = isEventEnded(event);
+    const initialPage = getInitialPage(gifts.length, pageSize, ended);
+    this._followTailOnLoad = !ended;
 
     this.store.setState({
       gifts,
@@ -65,6 +81,10 @@ export class GiftService {
 
     const { start, end } = getPageRange(initialPage, pageSize, gifts.length);
     this._decryptRangeSync(start, end);
+    const layout = this._getSlotLayout(event);
+    if (this._followTailOnLoad && layout.totalPages > initialPage) {
+      this.store.setState({ currentPage: layout.totalPages });
+    }
     this._rebuildTotalsCache();
 
     this.bus.emit(APP_EVENTS.GIFTS_CHANGED, { reason: "load" });
@@ -115,6 +135,14 @@ export class GiftService {
     return done;
   }
 
+  _countTotalSlots(gifts) {
+    let total = 0;
+    for (const g of gifts) {
+      total += getGiftSlotCount(g?.data);
+    }
+    return total;
+  }
+
   /**
    * 浏览器空闲时分批解密剩余记录（切换事项自动中止）
    * @param {number} version
@@ -130,7 +158,9 @@ export class GiftService {
       const gifts = this.store.get("gifts");
       if (cursor >= gifts.length) break;
 
+      const prevSlots = this._countTotalSlots(gifts);
       const decryptedCount = this._decryptRangeSync(cursor, cursor + batchSize);
+      const nextSlots = decryptedCount > 0 ? this._countTotalSlots(gifts) : prevSlots;
       cursor += batchSize;
 
       await waitForIdle();
@@ -139,7 +169,18 @@ export class GiftService {
 
       if (decryptedCount > 0) {
         this._rebuildTotalsCache();
-        this.bus.emit(APP_EVENTS.TOTALS_CHANGED, { reason: "decrypt-batch" });
+        if (nextSlots !== prevSlots) {
+          const event = this.store.get("currentEvent");
+          if (event) {
+            const pageSize = getItemsPerPage(event);
+            const totalPages = Math.ceil(nextSlots / pageSize) || 1;
+            const nextPage = this._followTailOnLoad ? totalPages : clampPage(this.store.get("currentPage"), nextSlots, pageSize);
+            this.store.setState({ currentPage: nextPage });
+          }
+          this.bus.emit(APP_EVENTS.GIFTS_CHANGED, { reason: "decrypt-layout" });
+        } else {
+          this.bus.emit(APP_EVENTS.TOTALS_CHANGED, { reason: "decrypt-batch" });
+        }
       }
     }
 
@@ -186,9 +227,9 @@ export class GiftService {
 
   ensureCurrentPageDecrypted() {
     const event = this.store.get("currentEvent");
-    const gifts = this.store.get("gifts");
     if (!event) return;
-    const { start, end } = getPageRange(this.store.get("currentPage"), getItemsPerPage(event), gifts.length);
+    const layout = this._getSlotLayout(event);
+    const { start, end } = getRecordIndexRangeForSlotPage(layout, this.store.get("currentPage"));
     const count = this._decryptRangeSync(start, end);
     if (count > 0) {
       this._rebuildTotalsCache();
@@ -224,7 +265,7 @@ export class GiftService {
   changePage(delta) {
     const event = this.store.get("currentEvent");
     if (!event) return;
-    const totalPages = getTotalPages(this.store.get("gifts").length, getItemsPerPage(event));
+    const { totalPages } = this._getSlotLayout(event);
     const nextPage = this.store.get("currentPage") + delta;
     if (nextPage >= 1 && nextPage <= totalPages) {
       this.goToPage(nextPage);
@@ -238,8 +279,9 @@ export class GiftService {
   goToPage(page) {
     const event = this.store.get("currentEvent");
     if (!event) return false;
-    const totalPages = getTotalPages(this.store.get("gifts").length, getItemsPerPage(event));
+    const { totalPages } = this._getSlotLayout(event);
     if (!Number.isInteger(page) || page < 1 || page > totalPages) return false;
+    this._followTailOnLoad = false;
     if (page === this.store.get("currentPage")) return true;
 
     this.store.setState({ currentPage: page });
@@ -254,7 +296,8 @@ export class GiftService {
   reconcilePageAfterResize() {
     const event = this.store.get("currentEvent");
     if (!event) return;
-    const nextPage = clampPage(this.store.get("currentPage"), this.store.get("gifts").length, getItemsPerPage(event));
+    const { totalSlots } = this._getSlotLayout(event);
+    const nextPage = clampPage(this.store.get("currentPage"), totalSlots, getItemsPerPage(event));
     this.store.setState({ currentPage: nextPage });
     this.ensureCurrentPageDecrypted();
     this.bus.emit(APP_EVENTS.GIFTS_CHANGED, { reason: "resize" });
@@ -326,7 +369,9 @@ export class GiftService {
       gifts.sort(compareGiftsByLevel);
 
       const newIndex = gifts.findIndex((g) => g.id === id);
-      const nextPage = newIndex !== -1 ? getPageForIndex(newIndex, getItemsPerPage(event)) : this.store.get("currentPage");
+      const layout = this._getSlotLayout(event);
+      const nextPage =
+        newIndex !== -1 ? getPageForIndex(layout.recordSlotStart[newIndex], getItemsPerPage(event)) : this.store.get("currentPage");
 
       this.store.setState({
         currentPage: nextPage,
@@ -390,6 +435,7 @@ export class GiftService {
     }
 
     const oldAmount = currentData.amount;
+    const oldSlots = getGiftSlotCount(currentData);
     const now = new Date().toISOString();
     const historyEntry = {
       timestamp: now,
@@ -414,16 +460,18 @@ export class GiftService {
       record.encryptedData = encryptedData;
 
       const deltaCents = toCents(updatedData.amount) - toCents(oldAmount);
+      const layoutChanged = getGiftSlotCount(updatedData) !== oldSlots;
+      const patch = { statsDirty: true };
       if (deltaCents !== 0) {
-        this.store.setState({
-          totalAmountCache: fromCents(toCents(this.store.get("totalAmountCache")) + deltaCents),
-          statsDirty: true,
-        });
-      } else {
-        this.store.setState({ statsDirty: true });
+        patch.totalAmountCache = fromCents(toCents(this.store.get("totalAmountCache")) + deltaCents);
       }
+      if (layoutChanged) {
+        const layout = this._getSlotLayout(event);
+        patch.currentPage = clampPage(this.store.get("currentPage"), layout.totalSlots, getItemsPerPage(event));
+      }
+      this.store.setState(patch);
 
-      this.bus.emit(APP_EVENTS.GIFT_UPDATED, { giftIndex, record, amountChanged: deltaCents !== 0 });
+      this.bus.emit(APP_EVENTS.GIFT_UPDATED, { giftIndex, record, amountChanged: deltaCents !== 0, layoutChanged });
       return { ok: true, record };
     } catch (error) {
       console.error("[GiftService] 更新记录失败:", error);
@@ -488,7 +536,9 @@ export class GiftService {
       gifts.sort(compareGiftsByLevel);
 
       const newIndex = gifts.findIndex((g) => g.id === targetId);
-      const nextPage = newIndex !== -1 ? getPageForIndex(newIndex, getItemsPerPage(event)) : this.store.get("currentPage");
+      const layout = this._getSlotLayout(event);
+      const nextPage =
+        newIndex !== -1 ? getPageForIndex(layout.recordSlotStart[newIndex], getItemsPerPage(event)) : this.store.get("currentPage");
       this.store.setState({ currentPage: nextPage, statsDirty: true });
 
       this.ensureCurrentPageDecrypted();

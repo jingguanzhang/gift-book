@@ -6,8 +6,29 @@ export const STYLE_FIELD_CONFIGS = Object.freeze([
   { key: "type", label: "礼簿页标签 (礼金/贺礼)", kind: "std", cssPrefix: "type" },
   { key: "amountChinese", label: "礼簿页（大写金额）", kind: "std", cssPrefix: "amount-chinese" },
   { key: "coverText", label: "封面页标题", kind: "std", cssPrefix: "cover-text" },
+  { key: "remarkMeta", label: "小字样式 (地址/关系/电话)", kind: "std", cssPrefix: "remark-meta" },
   { key: "pageInfo", label: "基础样式", kind: "page-info", cssPrefix: "page-info" },
 ]);
+
+/** 姓名格备注小字默认显示开关 */
+export const DEFAULT_REMARK_DISPLAY = Object.freeze({
+  address: true,
+  relation: true,
+  phone: true,
+});
+
+/**
+ * 解析姓名格备注小字显示开关（默认全部显示）
+ * @param {object} [customStyle]
+ */
+export function resolveRemarkDisplay(customStyle = {}) {
+  const raw = customStyle?.remarkDisplay || {};
+  return {
+    address: raw.address !== false,
+    relation: raw.relation !== false,
+    phone: raw.phone !== false,
+  };
+}
 
 /**
  * 获取某主题在样式设置弹窗中的默认值
@@ -44,6 +65,10 @@ export function resolvePdfStyles(themeId, customStyle = {}) {
       fontSize: pickSize(customStyle.coverText?.size, defaults.coverText.fontSize),
       color: pickColor(customStyle.coverText?.color, defaults.coverText.color),
     },
+    remarkMeta: {
+      fontSize: pickSize(customStyle.remarkMeta?.size, defaults.remarkMeta.fontSize),
+      color: pickColor(customStyle.remarkMeta?.color, defaults.remarkMeta.color),
+    },
     pageInfo: {
       fontSize: defaults.pageInfo.fontSize,
       themeColor: pickColor(customStyle.pageInfo?.themeColor, defaults.pageInfo.themeColor),
@@ -63,7 +88,9 @@ export function extractCustomFontNames(customStyle = {}) {
     label: pick(customStyle.type?.font),
     amount: pick(customStyle.amountChinese?.font),
     cover: pick(customStyle.coverText?.font),
+    remarkMeta: pick(customStyle.remarkMeta?.font),
     pageInfo: pick(customStyle.pageInfo?.font),
+    fallback: pick(customStyle.pdfFallback?.font),
   };
 }
 
@@ -105,6 +132,26 @@ export function buildCustomStyleDiff(themeId, rawValues, fontFamilyMap = new Map
 
     if (Object.keys(cfg).length > 0) {
       nextStyle[key] = cfg;
+    }
+  }
+
+  const fallbackFont = typeof rawValues?.pdfFallback?.font === "string" ? rawValues.pdfFallback.font.trim() : "";
+  if (fallbackFont) {
+    const fallbackCfg = { font: fallbackFont };
+    const family = fontFamilyMap.get(fallbackFont) || rawValues.pdfFallback?.fontFamily;
+    if (family) fallbackCfg.fontFamily = family;
+    nextStyle.pdfFallback = fallbackCfg;
+  }
+
+  if (rawValues?.remarkDisplay && typeof rawValues.remarkDisplay === "object") {
+    const hidden = {};
+    for (const key of Object.keys(DEFAULT_REMARK_DISPLAY)) {
+      if (rawValues.remarkDisplay[key] === false) {
+        hidden[key] = false;
+      }
+    }
+    if (Object.keys(hidden).length > 0) {
+      nextStyle.remarkDisplay = hidden;
     }
   }
 

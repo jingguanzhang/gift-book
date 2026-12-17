@@ -224,6 +224,7 @@ async function bootstrap() {
   };
 
   const showSetupScreen = async () => {
+    headerView.applyTheme(DEFAULT_THEME_ID);
     setupView.resetDefaults();
     showScreen("setup");
     await setupView.refreshEventList();
@@ -244,7 +245,7 @@ async function bootstrap() {
     onEntered: enterMainScreen,
   });
 
-  new HeaderView({
+  const headerView = new HeaderView({
     titleEl: $("current-event-title"),
     triggerEl: $("event-switcher-trigger"),
     dropdownEl: $("event-dropdown"),

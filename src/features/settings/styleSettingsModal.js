@@ -1,6 +1,6 @@
 import { CONFIG } from "../../config/constants.js";
 import { getItemsPerPage, mergePrintOptions } from "../../domain/event.js";
-import { getStyleDefaults, STYLE_FIELD_CONFIGS } from "../../domain/style.js";
+import { getStyleDefaults, resolveRemarkDisplay, STYLE_FIELD_CONFIGS } from "../../domain/style.js";
 import { revokeObjectUrl } from "../../shared/download.js";
 import { hasLocalFontsApi, isMobile } from "../../shared/env.js";
 import { escapeHtml } from "../../shared/escape.js";
@@ -19,7 +19,7 @@ function buildColorPickerHtml(field, prop, label, value) {
     </div>`;
 }
 
-function buildFontSelectHtml(field, selectedFont, fonts) {
+function buildFontSelectHtml(field, selectedFont, fonts, { label = "字体", defaultLabel = "系统默认字体", id = "" } = {}) {
   const options = fonts
     .map(
       (f) =>
@@ -35,13 +35,16 @@ function buildFontSelectHtml(field, selectedFont, fonts) {
     ? ""
     : `<option value="${escapeHtml(selectedFont)}" selected>${escapeHtml(selectedFont)}</option>`;
 
+  const idAttr = id ? `id="${escapeHtml(id)}"` : "";
+  const labelHtml = label ? `<label ${id ? `for="${escapeHtml(id)}"` : ""} class="block font-medium text-gray-500 mr-1 whitespace-nowrap">${escapeHtml(label)}</label>` : "";
+
   return `
-    <div class="flex items-center">
-      <label class="block font-medium text-gray-500 mr-1 whitespace-nowrap">字体</label>
-      <select data-field="${escapeHtml(field)}" data-prop="font"
+    <div class="flex items-center flex-1 min-w-0">
+      ${labelHtml}
+      <select ${idAttr} data-field="${escapeHtml(field)}" data-prop="font" data-default-label="${escapeHtml(defaultLabel)}"
         class="flex-1 w-full p-2 border border-gray-300 rounded themed-ring text-sm bg-white text-gray-700"
         ${fonts.length === 0 ? "disabled" : ""}>
-        <option value="">系统默认字体</option>
+        <option value="">${escapeHtml(defaultLabel)}</option>
         ${fallbackOption}
         ${options}
       </select>
@@ -63,9 +66,11 @@ export async function openStyleSettingsModal({ store, styleService, modal, notif
   const style = event.customStyle || {};
   const defaults = getStyleDefaults(event.theme);
   const printOptions = mergePrintOptions(event.printOptions);
+  const remarkDisplay = resolveRemarkDisplay(style);
+  const pdfFallbackFont = style.pdfFallback?.font || "";
   const cachedFonts = styleService.getCachedFonts().length > 0 ? styleService.getCachedFonts() : style.localFonts || [];
 
-  const { bgUrl, coverUrl, customFontName } = await styleService.loadCurrentAssetUrls();
+  const { bgUrl, coverUrl } = await styleService.loadCurrentAssetUrls();
   const previewUrls = [bgUrl, coverUrl].filter(Boolean);
 
   const textStyleHtml = STYLE_FIELD_CONFIGS.map((cfg) => {
@@ -158,6 +163,14 @@ export async function openStyleSettingsModal({ store, styleService, modal, notif
         </div>
       </div>
 
+      <div class="flex gap-3 text-sm items-center flex-wrap">
+        <label class="block text-sm font-bold text-gray-700">备注小字显示：</label>
+        <label class="flex items-center"><input type="checkbox" id="style-show-address" class="w-4 h-4 themed-ring rounded mr-1" ${remarkDisplay.address ? "checked" : ""}><span>地址</span></label>
+        <label class="flex items-center"><input type="checkbox" id="style-show-relation" class="w-4 h-4 themed-ring rounded mr-1" ${remarkDisplay.relation ? "checked" : ""}><span>关系</span></label>
+        <label class="flex items-center"><input type="checkbox" id="style-show-phone" class="w-4 h-4 themed-ring rounded mr-1" ${remarkDisplay.phone ? "checked" : ""}><span>电话</span></label>
+        <span class="text-xs text-gray-500">（取消勾选即不显示）</span>
+      </div>
+
       <div>
         <div class="flex justify-between items-center mb-3 pb-2 border-b">
           <h3 class="font-bold text-gray-800 text-sm">礼簿字体与颜色</h3>
@@ -172,25 +185,28 @@ export async function openStyleSettingsModal({ store, styleService, modal, notif
             }
           </div>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">${textStyleHtml}</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">${textStyleHtml}</div>
         ${
           hasLocalFontsApi()
             ? ""
-            : `<p class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-2 mt-3">当前浏览器或访问地址不支持读取系统本地字体（需在 localhost / HTTPS 下使用 Chrome/Edge）。如需在 PDF-LIB 导出中显示繁体字或生僻字，请在下方上传字体文件。</p>`
+            : `<p class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-2 mt-3">当前浏览器或访问地址不支持读取系统本地字体（需在 localhost / HTTPS 下使用 Chrome/Edge），无法选择自定义本地字体或 PDF 缺字兜底字体。</p>`
         }
-        <div class="mt-3 p-3 rounded border border-gray-200 bg-gray-50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div class="mt-3 p-3 rounded border border-gray-200 bg-gray-50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <label class="block text-xs font-bold text-gray-700">PDF 导出缺字兜底字体（.ttf / .otf）</label>
-            <p class="text-xs text-gray-500 mt-0.5">内置精简字体缺字（如繁体字、生僻字）时优先使用此字体补全，大小不超过 30MB。</p>
+            <label for="style-pdf-fallback-font" class="block text-xs font-bold text-gray-700">PDF 导出缺字兜底字体</label>
+            <p class="text-xs text-gray-500 mt-0.5">内置精简字体缺字（如繁体字、生僻字）时优先使用此本地字体补全。</p>
           </div>
-          <div class="shrink-0">
-            <div id="style-pdf-font-preview-area" class="${customFontName ? "flex" : "hidden"} items-center gap-3 text-xs">
-              <span id="style-pdf-font-name" class="font-medium text-gray-700 max-w-[200px] truncate" title="${escapeHtml(customFontName)}">${escapeHtml(customFontName)}</span>
-              <button type="button" id="style-pdf-font-remove-btn" class="text-red-600 hover:underline whitespace-nowrap">移除字体</button>
-            </div>
-            <div id="style-pdf-font-upload-area" class="${customFontName ? "hidden" : "block"}">
-              <input type="file" id="style-pdf-font-upload" accept=".ttf,.otf" class="text-xs text-gray-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-gray-200 file:text-gray-700 hover:file:bg-gray-300" />
-            </div>
+          <div class="flex items-center gap-2 shrink-0 sm:min-w-[260px]">
+            ${buildFontSelectHtml("pdfFallback", pdfFallbackFont, cachedFonts, {
+              id: "style-pdf-fallback-font",
+              label: "",
+              defaultLabel: "不使用（仅默认字体）",
+            })}
+            ${
+              hasLocalFontsApi() && cachedFonts.length === 0
+                ? `<button type="button" id="load-fallback-font-btn" class="text-xs border border-gray-300 bg-white hover:bg-gray-100 text-gray-700 px-2.5 py-2 rounded whitespace-nowrap">加载字体</button>`
+                : ""
+            }
           </div>
         </div>
       </div>
@@ -227,16 +243,21 @@ export async function openStyleSettingsModal({ store, styleService, modal, notif
             }
           }
 
-          const fontPreviewArea = contentEl.querySelector("#style-pdf-font-preview-area");
-          const fontFile = contentEl.querySelector("#style-pdf-font-upload")?.files?.[0] || null;
+          styleValues.pdfFallback = {
+            font: contentEl.querySelector("#style-pdf-fallback-font")?.value || "",
+          };
+          styleValues.remarkDisplay = {
+            address: Boolean(contentEl.querySelector("#style-show-address")?.checked),
+            relation: Boolean(contentEl.querySelector("#style-show-relation")?.checked),
+            phone: Boolean(contentEl.querySelector("#style-show-phone")?.checked),
+          };
+
           const res = await styleService.saveStyleSettings({
             bgFile: contentEl.querySelector("#style-bg-upload")?.files[0] || null,
             bgRemoved: contentEl.querySelector("#style-bg-preview-area").classList.contains("hidden"),
             coverFile: contentEl.querySelector("#style-cover-upload")?.files[0] || null,
             coverRemoved: contentEl.querySelector("#style-cover-preview-area").classList.contains("hidden"),
             coverCustom: contentEl.querySelector("#style-cover-toggle").checked,
-            fontFile,
-            fontRemoved: Boolean(customFontName) && !fontFile && Boolean(fontPreviewArea?.classList.contains("hidden")),
             printOptions: {
               printCover: contentEl.querySelector("#style-print-cover").checked,
               showCoverTitle: contentEl.querySelector("#style-show-cover-title").checked,
@@ -250,11 +271,7 @@ export async function openStyleSettingsModal({ store, styleService, modal, notif
 
           if (res.ok) {
             modal.close();
-            if (res.fontPersisted === false) {
-              notify("样式已保存（当前非 localhost/HTTPS 环境，上传的字体仅本次会话有效）", "warning", 6000);
-            } else {
-              notify("样式及打印设置已保存", "success");
-            }
+            notify("样式及打印设置已保存", "success");
           } else if (res.error) {
             notify(res.error, "error");
           }
@@ -292,32 +309,6 @@ export async function openStyleSettingsModal({ store, styleService, modal, notif
 
   bindImagePicker("style-cover");
   bindImagePicker("style-bg");
-
-  const pdfFontInput = contentEl.querySelector("#style-pdf-font-upload");
-  const pdfFontPreview = contentEl.querySelector("#style-pdf-font-preview-area");
-  const pdfFontUploadArea = contentEl.querySelector("#style-pdf-font-upload-area");
-  const pdfFontNameEl = contentEl.querySelector("#style-pdf-font-name");
-  contentEl.querySelector("#style-pdf-font-remove-btn")?.addEventListener("click", () => {
-    if (pdfFontInput) pdfFontInput.value = "";
-    if (pdfFontNameEl) {
-      pdfFontNameEl.textContent = "";
-      pdfFontNameEl.title = "";
-    }
-    pdfFontPreview?.classList.add("hidden");
-    pdfFontPreview?.classList.remove("flex");
-    pdfFontUploadArea?.classList.remove("hidden");
-  });
-  pdfFontInput?.addEventListener("change", () => {
-    const file = pdfFontInput.files?.[0];
-    if (!file) return;
-    if (pdfFontNameEl) {
-      pdfFontNameEl.textContent = file.name;
-      pdfFontNameEl.title = file.name;
-    }
-    pdfFontPreview?.classList.remove("hidden");
-    pdfFontPreview?.classList.add("flex");
-    pdfFontUploadArea?.classList.add("hidden");
-  });
 
   const coverToggle = contentEl.querySelector("#style-cover-toggle");
   const coverSection = contentEl.querySelector("#style-cover-section");
@@ -363,11 +354,15 @@ export async function openStyleSettingsModal({ store, styleService, modal, notif
     contentEl.querySelectorAll('select[data-prop="font"]').forEach((sel) => {
       sel.value = "";
     });
+    for (const id of ["#style-show-address", "#style-show-relation", "#style-show-phone"]) {
+      const cb = contentEl.querySelector(id);
+      if (cb) cb.checked = true;
+    }
     notify("已重置默认值 (需点击保存生效)", "info");
   });
 
   // 原地刷新字体下拉框，保留弹窗中尚未保存的其他修改
-  contentEl.querySelector("#load-local-fonts-btn")?.addEventListener("click", async () => {
+  const handleLoadLocalFonts = async () => {
     try {
       const fonts = await styleService.loadLocalFonts();
       contentEl.querySelectorAll('select[data-prop="font"]').forEach((sel) => {
@@ -376,7 +371,7 @@ export async function openStyleSettingsModal({ store, styleService, modal, notif
         const fragment = document.createDocumentFragment();
         const defOpt = document.createElement("option");
         defOpt.value = "";
-        defOpt.textContent = "系统默认字体";
+        defOpt.textContent = sel.dataset.defaultLabel || "系统默认字体";
         fragment.appendChild(defOpt);
         for (const f of fonts) {
           const opt = document.createElement("option");
@@ -388,9 +383,15 @@ export async function openStyleSettingsModal({ store, styleService, modal, notif
         }
         sel.replaceChildren(fragment);
       });
+      if (fonts.length > 0) {
+        contentEl.querySelector("#load-fallback-font-btn")?.classList.add("hidden");
+      }
       notify(`已加载 ${fonts.length} 种字体`, "success");
     } catch {
       notify("字体加载取消或不支持", "info");
     }
-  });
+  };
+
+  contentEl.querySelector("#load-local-fonts-btn")?.addEventListener("click", handleLoadLocalFonts);
+  contentEl.querySelector("#load-fallback-font-btn")?.addEventListener("click", handleLoadLocalFonts);
 }

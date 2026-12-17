@@ -1,7 +1,7 @@
 import { getTheme } from "../config/themes.js";
 import { APP_EVENTS } from "../core/eventBus.js";
 import { getItemsPerPage } from "../domain/event.js";
-import { getPageRange } from "../domain/pagination.js";
+import { buildGiftSlotLayout, getRecordIndexRangeForSlotPage } from "../domain/pagination.js";
 import { amountToChinese } from "../shared/money.js";
 
 /**
@@ -41,7 +41,8 @@ export class GuestSyncService {
     const gifts = this.store.get("gifts");
     const currentPage = this.store.get("currentPage");
     const itemsPerPage = getItemsPerPage(event);
-    const { start, end } = getPageRange(currentPage, itemsPerPage, gifts.length);
+    const layout = buildGiftSlotLayout(gifts, itemsPerPage);
+    const { start, end } = getRecordIndexRangeForSlotPage(layout, currentPage);
 
     const activeGifts = gifts
       .slice(start, end)

@@ -1,17 +1,18 @@
 import { CONFIG } from "../../config/constants.js";
 import { getTheme } from "../../config/themes.js";
 import { getItemsPerPage, mergePrintOptions } from "../../domain/event.js";
-import { formatPositionLabel } from "../../domain/pagination.js";
+import { buildGiftSlotLayout, formatPositionLabel } from "../../domain/pagination.js";
 import { formatRemarkText, hasRemarkData } from "../../domain/remark.js";
 import { computeStatistics } from "../../domain/stats.js";
+import { resolveRemarkDisplay } from "../../domain/style.js";
 import { formatLocalDateTime, getEventDateInfo } from "../../shared/date.js";
 import { escapeHtml } from "../../shared/escape.js";
 import { formatCurrency, fromCents, toCents } from "../../shared/money.js";
 import { buildGiftBookRows } from "../../ui/giftBookGrid.js";
 
-function appendAppendixPages(printView, activeGifts, itemsPerPage, partIndex, totalParts, generatedAt) {
+function appendAppendixPages(printView, activeGifts, recordSlotStart, itemsPerPage, partIndex, totalParts, generatedAt) {
   const withRemarks = activeGifts
-    .map((g, idx) => ({ gift: g, indexLabel: formatPositionLabel(idx, itemsPerPage) }))
+    .map((g, idx) => ({ gift: g, indexLabel: formatPositionLabel(recordSlotStart[idx] ?? idx, itemsPerPage) }))
     .filter(({ gift }) => gift.data && hasRemarkData(gift.data));
 
   if (withRemarks.length === 0) return;
@@ -287,12 +288,14 @@ export function createBrowserPrintExporter() {
           printView.appendChild(coverPage);
         }
 
-        // 2. 正文礼簿页
-        const totalPages = Math.ceil(activeGifts.length / itemsPerPage) || 1;
+        // 2. 正文礼簿页（按槽位分页：有礼品占两列，空间不足时跨页拆分并各自显示姓名）
+        const layout = buildGiftSlotLayout(activeGifts, itemsPerPage);
+        const totalPages = layout.totalPages;
         const partInfo = partIndex ? `( P${partIndex}/P${totalParts} )` : "";
+        const remarkDisplay = resolveRemarkDisplay(event.customStyle);
 
         for (let i = 0; i < totalPages; i++) {
-          const pageGifts = activeGifts.slice(i * itemsPerPage, (i + 1) * itemsPerPage);
+          const pageSlots = layout.pages[i] || [];
           const pageEl = document.createElement("div");
           pageEl.className = "print-page";
 
@@ -300,15 +303,17 @@ export function createBrowserPrintExporter() {
           content.className = "print-book-content";
           content.appendChild(
             buildGiftBookRows({
-              items: pageGifts,
+              slots: pageSlots,
               itemsPerPage,
               typeLabel,
+              giftItemLabel: theme.giftItemLabel,
               mode: "print",
+              remarkDisplay,
             })
           );
           pageEl.appendChild(content);
 
-          const subtotalCents = pageGifts.reduce((sum, g) => sum + toCents(g.data?.amount), 0);
+          const subtotalCents = pageSlots.reduce((sum, slot) => (slot.kind === "money" ? sum + toCents(slot.data?.amount) : sum), 0);
           const footer = document.createElement("div");
           footer.className = "print-footer";
           footer.innerHTML = `
@@ -323,7 +328,7 @@ export function createBrowserPrintExporter() {
 
         // 3. 备注附录 & 总计页
         if (printOptions.printAppendix) {
-          appendAppendixPages(printView, activeGifts, itemsPerPage, partIndex, totalParts, generatedAt);
+          appendAppendixPages(printView, activeGifts, layout.recordSlotStart, itemsPerPage, partIndex, totalParts, generatedAt);
         }
         if (printOptions.printSummary) {
           appendSummaryPage(printView, event, activeGifts, partIndex, grandTotalAmount, grandTotalGivers);

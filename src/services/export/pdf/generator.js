@@ -49,6 +49,8 @@ export class GiftRegistryPDF {
       letterSpacing: 4,
       title: "礼金簿",
       giftLabel: "贺礼",
+      giftItemLabel: "礼",
+      remarkDisplay: { address: true, relation: true, phone: true },
       mainFontUrl: ASSETS.fontMain,
       giftLabelFontUrl: ASSETS.fontLabel,
       formalFontUrl: ASSETS.fontFormal,
@@ -62,9 +64,8 @@ export class GiftRegistryPDF {
     this.pdfLib = window.PDFLib;
     this.fontkit = window.fontkit;
     this.pageSize = [841.89, 595.28]; // A4 横向
-    // 左右留白 88pt (31mm) 以完整避开默认背景图四角花纹（约 29.1~29.3mm）
-    this.mainPageMargins = { top: 34, bottom: 42, left: 88, right: 88 };
-    this.appendixMargins = { top: 70, bottom: 50, left: 88, right: 88 };
+    this.mainPageMargins = { top: 28, bottom: 35, left: 30, right: 30 };
+    this.appendixMargins = { top: 70, bottom: 45, left: 60, right: 60 };
     this.footerMargins = { left: 30, right: 30 };
     /** @type {string[]} 最近一次生成过程中在所有字体中均缺失的字符 */
     this.lastMissingChars = [];
@@ -115,6 +116,7 @@ export class GiftRegistryPDF {
     const formalFont = (await resolveFont(this.options.formalFontUrl, customBytes.pageInfo)) || mainFont;
     const amountFont = (await resolveFont(this.options.amountFontUrl, customBytes.amount)) || formalFont;
     const coverFont = (await resolveFont(this.options.coverFontUrl, customBytes.cover)) || formalFont;
+    const remarkMetaFont = (await resolveFont(null, customBytes.remarkMeta)) || formalFont;
 
     let uploadedFallbackFont = null;
     if (this.options.fallbackFontBytes) {
@@ -125,7 +127,7 @@ export class GiftRegistryPDF {
       }
     }
 
-    const fallbackFonts = [...new Set([uploadedFallbackFont, formalFont, amountFont, mainFont, giftLabelFont].filter(Boolean))];
+    const fallbackFonts = [...new Set([uploadedFallbackFont, formalFont, remarkMetaFont, amountFont, mainFont, giftLabelFont].filter(Boolean))];
     const missingChars = new Set();
 
     const [bgBytes, coverBytes, backCoverBytes] = await Promise.all([
@@ -142,7 +144,7 @@ export class GiftRegistryPDF {
 
     const ctx = {
       pdfDoc,
-      fonts: { mainFont, giftLabelFont, formalFont, amountFont, coverFont },
+      fonts: { mainFont, giftLabelFont, formalFont, amountFont, coverFont, remarkMetaFont },
       fallbackFonts,
       missingChars,
       images: { bg, cover, backCover },
