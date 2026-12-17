@@ -1,7 +1,7 @@
 import { getTheme } from "../../config/themes.js";
 import { getItemsPerPage, mergePrintOptions } from "../../domain/event.js";
-import { formatRemarkText } from "../../domain/remark.js";
-import { extractCustomFontNames, resolvePdfStyles } from "../../domain/style.js";
+import { formatRemarkText, normalizeRemarkData } from "../../domain/remark.js";
+import { extractCustomFontNames, resolvePdfStyles, resolveRemarkDisplay } from "../../domain/style.js";
 import { getEventDateInfo, sanitizeFilename } from "../../shared/date.js";
 import { downloadBlob, revokeObjectUrl } from "../../shared/download.js";
 import { amountToChinese } from "../../shared/money.js";
@@ -39,10 +39,11 @@ export function createPdfLibExporter({ assetCache, localFonts }) {
 
         // 仅查询一次系统字体列表，直接传递 Uint8Array 字节（无需为字体额外创建 Blob URL）
         const fontNames = extractCustomFontNames(customStyle);
-        const [customFontBytes, fallbackFontBytes] = await Promise.all([
+        const [customFontBytes, legacyFallbackBytes] = await Promise.all([
           localFonts.loadFontBytesMap(fontNames),
-          assetCache.getPdfFontBytes ? assetCache.getPdfFontBytes(event.id) : Promise.resolve(null),
+          !fontNames.fallback && assetCache.getPdfFontBytes ? assetCache.getPdfFontBytes(event.id) : Promise.resolve(null),
         ]);
+        const fallbackFontBytes = customFontBytes.fallback || legacyFallbackBytes;
 
         const dateInfo = getEventDateInfo(event.startDateTime);
         const printOptions = mergePrintOptions(event.printOptions);
@@ -56,6 +57,8 @@ export function createPdfLibExporter({ assetCache, localFonts }) {
           subtitle: dateInfo.formattedDisplay,
           recorder: event.recorder || null,
           giftLabel: theme.giftLabel,
+          giftItemLabel: theme.giftItemLabel,
+          remarkDisplay: resolveRemarkDisplay(customStyle),
           partIndex,
           totalParts,
           grandTotalAmount,
@@ -73,6 +76,7 @@ export function createPdfLibExporter({ assetCache, localFonts }) {
             amount: data.amount,
             type: data.type,
             remark: formatRemarkText(data.remarkData) || null,
+            remarkData: normalizeRemarkData(data.remarkData),
             abolished: false,
             amountText: amountToChinese(data.amount),
           }));
@@ -92,7 +96,7 @@ export function createPdfLibExporter({ assetCache, localFonts }) {
           const preview = missing.slice(0, 15).join("、") + (missing.length > 15 ? ` 等 ${missing.length} 字` : "");
           return {
             ok: true,
-            warning: `PDF 已导出，但以下字符在当前字体中缺失（可能显示为空白）：${preview}。请在「礼簿样式设置」中选择本地字体或上传 .ttf/.otf 兜底字体。`,
+            warning: `PDF 已导出，但以下字符在当前字体中缺失（可能显示为空白）：${preview}。请在「礼簿样式设置」中选择本地字体或设置 PDF 导出缺字兜底字体。`,
           };
         }
         return { ok: true };

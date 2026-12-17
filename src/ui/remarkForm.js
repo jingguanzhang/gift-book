@@ -63,12 +63,15 @@ export function buildRemarkDetailsHtml(remarkData) {
   let html = "";
   const gridItems = [];
 
-  for (const { key, label } of REMARK_FIELDS) {
+  for (const { key, label, multiline } of REMARK_FIELDS) {
     if (!normalized[key]) continue;
     if (key === "custom") {
       html += `<div class="mb-2 whitespace-pre-wrap">${escapeHtml(normalized[key])}</div>`;
     } else {
-      gridItems.push(`<div><span class="text-sm font-bold">${escapeHtml(label)}：</span>${escapeHtml(normalized[key])}</div>`);
+      const valueHtml = multiline
+        ? `<span class="whitespace-pre-wrap">${escapeHtml(normalized[key])}</span>`
+        : escapeHtml(normalized[key]);
+      gridItems.push(`<div><span class="text-sm font-bold">${escapeHtml(label)}：</span>${valueHtml}</div>`);
     }
   }
 

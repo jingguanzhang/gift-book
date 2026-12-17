@@ -50,6 +50,7 @@ export function buildPdfStyles(overrides = {}, pdfLib) {
     label: resolve("label", 20, "#cc0000"),
     amount: resolve("amount", 20, "#333333"),
     coverText: resolve("coverText", 30, "#f5d4ab"),
+    remarkMeta: resolve("remarkMeta", 9, "#555555"),
     pageInfo: {
       fontSize: getNum(overrides.pageInfo?.fontSize, 12),
       themeColor: getCol(overrides.pageInfo?.themeColor, "#ec403c"),

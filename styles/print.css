@@ -24,16 +24,21 @@ body.printing #app-container {
   :root {
     --print-page-width: 210mm;
     --print-page-height: 297mm;
-    --print-content-height: 183mm;
-    --print-padding-top: 12mm;
-    --print-padding-side: 31mm;
-    --print-footer-bottom: 10px;
+    --print-content-height: 188mm;
+    --print-padding-top: 9mm;
+    --print-padding-side: 9.5mm;
+    --print-footer-bottom: 12px;
   }
 
   #print-view {
     --print-theme-color: var(--custom-print-theme-color, var(--theme-print-color, #ec403c));
-    --print-base-color: var(--custom-print-base-color, #1f2937);
+    --print-base-color: var(--custom-print-base-color, var(--theme-print-base-color, #1f2937));
     --print-base-font: var(--custom-print-base-font, "KaiTi", "楷体", serif);
+  }
+
+  .theme-solemn #print-view {
+    --type-color: var(--custom-type-color, #000000);
+    --remark-meta-color: var(--custom-remark-meta-color, #000000);
   }
 
   @page {
@@ -71,7 +76,7 @@ body.printing #app-container {
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    background: var(--custom-bg-image, var(--theme-page-bg-image)) center/contain no-repeat, var(--primary-bg-light);
+    background: var(--custom-bg-image, var(--theme-page-bg-image)) center/contain no-repeat, var(--theme-print-bg, var(--primary-bg-light));
     overflow: hidden;
     position: relative;
     font-family: var(--print-base-font);
@@ -145,6 +150,25 @@ body.printing #app-container {
     font-size: var(--custom-amount-chinese-size, 18pt) !important;
   }
 
+  .gift-item-text {
+    color: var(--custom-amount-chinese-color, var(--amount-chinese-color)) !important;
+    font-family: var(--custom-amount-chinese-font, var(--amount-chinese-font-family)) !important;
+    font-size: calc(var(--custom-amount-chinese-size, 18pt) * var(--gift-scale, 1)) !important;
+  }
+
+  .meta-address,
+  .meta-phone,
+  .mark-relation {
+    color: var(--custom-remark-meta-color, var(--remark-meta-color)) !important;
+    font-family: var(--custom-remark-meta-font, var(--remark-meta-font-family)) !important;
+    font-size: calc(var(--custom-remark-meta-size, var(--remark-meta-font-size)) * var(--meta-scale, 1)) !important;
+    font-weight: normal !important;
+  }
+
+  .name-bottom-marks {
+    bottom: 3px;
+  }
+
   .amount-numeric {
     display: block;
     color: var(--print-base-color, #333) !important;
@@ -171,9 +195,7 @@ body.printing #app-container {
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
-    gap: 12px;
-    white-space: nowrap;
-    font-size: 16px;
+    font-size: 17px;
     padding: 0 0 var(--print-footer-bottom);
     color: var(--print-base-color);
     font-family: var(--print-base-font);
@@ -233,7 +255,7 @@ body.printing #app-container {
     width: 60%;
   }
 
-  .mark {
-    display: none;
+  .mark-status {
+    display: none !important;
   }
 }

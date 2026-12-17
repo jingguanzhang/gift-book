@@ -98,7 +98,7 @@ export function validateGiftInput({ name, amountStr, type, remarkData }) {
 
   const paymentConfig = getPaymentType(type);
   if (paymentConfig?.requiresCustomRemark && (!remarkData?.custom || !remarkData.custom.trim())) {
-    return { valid: false, error: `当收款类型为“${paymentConfig.label}”时，请在备注中说明具体情况。` };
+    return { valid: false, error: `当收款类型为“${paymentConfig.label}”时，请勾选并填写备注中的“其他”说明具体情况。` };
   }
 
   return { valid: true, amount };

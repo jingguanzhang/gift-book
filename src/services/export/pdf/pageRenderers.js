@@ -1,16 +1,27 @@
-import { formatPositionLabel } from "../../../domain/pagination.js";
+import { buildGiftSlotLayout, formatPositionLabel, groupPageSlots } from "../../../domain/pagination.js";
 import { formatLocalDateTime } from "../../../shared/date.js";
 import { formatCurrency, fromCents, toCents } from "../../../shared/money.js";
 import { formatVerticalName } from "../../../shared/privacy.js";
-import { drawCellText, drawTextWithFallback, measureTextWithFallback, wrapPdfText } from "./textLayout.js";
+import {
+  drawCellText,
+  drawClampedHorizontalText,
+  drawCornerVerticalText,
+  drawCornerWrappedText,
+  drawTextWithFallback,
+  measureTextWithFallback,
+  wrapPdfText,
+} from "./textLayout.js";
 
 /**
- * 预处理 PDF 数据（统一基于未作废的 validData 计算正文页数、备注索引与总计，修复旧版把作废记录计入汇总的缺陷）
+ * 预处理 PDF 数据（统一基于未作废的 validData 计算槽位分页、备注索引与总计）
  * @param {Array<object>} data
  * @param {number} itemsPerPage
  */
 export function processPdfData(data, itemsPerPage) {
   const validData = data.filter((item) => item && !item.abolished);
+  const layout = buildGiftSlotLayout(validData, itemsPerPage, (item) => ({
+    remarkData: item.remarkData ?? item.remark,
+  }));
   let totalCents = 0;
   /** @type {Record<string, { count: number, cents: number }>} */
   const summaryBuckets = {};
@@ -29,7 +40,7 @@ export function processPdfData(data, itemsPerPage) {
       remarks.push({
         name: item.name,
         remark: item.remark,
-        position: formatPositionLabel(index, itemsPerPage),
+        position: formatPositionLabel(layout.recordSlotStart[index] ?? index, itemsPerPage),
       });
     }
   });
@@ -42,11 +53,12 @@ export function processPdfData(data, itemsPerPage) {
 
   return {
     validData,
+    slotPages: layout.pages,
     grandTotal: fromCents(totalCents),
     remarks,
     summary,
     totalItems: validData.length,
-    mainContentTotalPages: Math.ceil(validData.length / itemsPerPage),
+    mainContentTotalPages: layout.totalPages,
   };
 }
 
@@ -129,7 +141,7 @@ export function renderCoverPage(ctx) {
 
 export function renderGiftsPages(ctx, processed) {
   const { pdfDoc, fonts, images, options, pageSize, mainPageMargins: margin, styles, colors, fallbackFonts = [], missingChars = null } = ctx;
-  const { validData, mainContentTotalPages } = processed;
+  const { slotPages, mainContentTotalPages } = processed;
   const [pageWidth, pageHeight] = pageSize;
 
   const tableWidth = pageWidth - margin.left - margin.right;
@@ -141,11 +153,22 @@ export function renderGiftsPages(ctx, processed) {
   const numericAmountHeight = 25;
   const chineseAmountHeight = amountContainerHeight - numericAmountHeight;
   const numericColor = styles.pageInfo.baseColor;
+  const metaStyle = styles.remarkMeta || { fontSize: 9, color: colors.black };
+  const metaFont = fonts.remarkMetaFont || fonts.formalFont;
+  const remarkDisplay = options.remarkDisplay || { address: true, relation: true, phone: true };
+  const giftItemLabel = options.giftItemLabel || "礼";
   const generatedAt = formatLocalDateTime();
 
   for (let p = 0; p < mainContentTotalPages; p++) {
     const page = pdfDoc.addPage(pageSize);
     drawFullPageImage(page, images.bg);
+
+    const pageSlots = slotPages[p] || [];
+    const groups = groupPageSlots(pageSlots);
+    const mergedBoundaries = new Set();
+    for (const group of groups) {
+      if (group.span === 2) mergedBoundaries.add(group.startCol + 1);
+    }
 
     page.drawRectangle({ x: margin.left, y: margin.bottom, width: tableWidth, height: tableHeight, borderColor: colors.red, borderWidth: 2 });
     const line1Y = margin.bottom + amountContainerHeight;
@@ -155,21 +178,23 @@ export function renderGiftsPages(ctx, processed) {
 
     for (let i = 1; i < options.itemsPerPage; i++) {
       const lineX = margin.left + i * colWidth;
-      page.drawLine({ start: { x: lineX, y: margin.bottom }, end: { x: lineX, y: pageHeight - margin.top }, color: colors.red, thickness: 1 });
+      const topY = mergedBoundaries.has(i) ? line2Y : pageHeight - margin.top;
+      page.drawLine({ start: { x: lineX, y: margin.bottom }, end: { x: lineX, y: topY }, color: colors.red, thickness: 1 });
     }
 
-    const pageData = validData.slice(p * options.itemsPerPage, (p + 1) * options.itemsPerPage);
     let pageSubtotalCents = 0;
 
-    pageData.forEach((item, i) => {
-      pageSubtotalCents += toCents(item.amount);
-      const colX = margin.left + i * colWidth;
+    for (const group of groups) {
+      const item = group.entry;
+      const remark = group.remark || {};
+      const groupX = margin.left + group.startCol * colWidth;
+      const groupWidth = group.span * colWidth;
       const name = formatVerticalName(item.name);
 
       drawCellText(page, name, fonts.mainFont, {
-        x: colX,
+        x: groupX,
         y: line2Y,
-        cellWidth: colWidth,
+        cellWidth: groupWidth,
         cellHeight: nameHeight,
         initialFontSize: styles.name.fontSize,
         minFontSize: 8,
@@ -179,45 +204,127 @@ export function renderGiftsPages(ctx, processed) {
         fallbackFonts,
         missingChars,
       });
-      drawCellText(page, options.giftLabel, fonts.giftLabelFont, {
-        x: colX,
-        y: line1Y,
-        cellWidth: colWidth,
-        cellHeight: giftTitleHeight,
-        initialFontSize: styles.label.fontSize,
-        minFontSize: 8,
-        color: styles.label.color,
-        isVertical: true,
-        letterSpacing: options.letterSpacing,
-        fallbackFonts,
-        missingChars,
+
+      let relationHeight = 0;
+      if (remarkDisplay.relation !== false && remark.relation) {
+        relationHeight = drawClampedHorizontalText(page, remark.relation, metaFont, {
+          x: groupX + 4,
+          yBottom: line2Y + 3,
+          maxWidth: groupWidth - 8,
+          initialFontSize: metaStyle.fontSize,
+          minFontSize: 4.5,
+          maxLines: 2,
+          color: metaStyle.color,
+          align: "center",
+          fallbackFonts,
+          missingChars,
+        });
+      }
+
+      if (remarkDisplay.address !== false && remark.address) {
+        drawCornerWrappedText(page, remark.address, metaFont, {
+          x: groupX + 4,
+          yTop: line2Y + nameHeight - 4,
+          maxWidth: groupWidth - 8,
+          maxHeight: Math.min(48, nameHeight * 0.24),
+          initialFontSize: metaStyle.fontSize,
+          minFontSize: 4,
+          color: metaStyle.color,
+          align: "left",
+          fallbackFonts,
+          missingChars,
+        });
+      }
+
+      if (remarkDisplay.phone !== false && remark.phone) {
+        const phoneBottom = line2Y + 3 + (relationHeight > 0 ? relationHeight + 2 : 0);
+        const phoneMaxHeight = Math.max(16, Math.min(nameHeight * 0.52, line2Y + nameHeight - phoneBottom - 8));
+        drawCornerVerticalText(page, remark.phone, metaFont, {
+          xRight: groupX + groupWidth - 3,
+          yBottom: phoneBottom,
+          maxWidth: Math.max(10, groupWidth * 0.22),
+          maxHeight: phoneMaxHeight,
+          initialFontSize: metaStyle.fontSize,
+          minFontSize: 3.5,
+          color: metaStyle.color,
+          fallbackFonts,
+          missingChars,
+        });
+      }
+
+      group.slots.forEach((slot, sIdx) => {
+        const colX = margin.left + (group.startCol + sIdx) * colWidth;
+        if (slot.kind === "gift") {
+          drawCellText(page, giftItemLabel, fonts.giftLabelFont, {
+            x: colX,
+            y: line1Y,
+            cellWidth: colWidth,
+            cellHeight: giftTitleHeight,
+            initialFontSize: styles.label.fontSize,
+            minFontSize: 8,
+            color: styles.label.color,
+            isVertical: true,
+            letterSpacing: options.letterSpacing,
+            fallbackFonts,
+            missingChars,
+          });
+          drawCellText(page, slot.giftText, fonts.amountFont, {
+            x: colX,
+            y: margin.bottom,
+            cellWidth: colWidth,
+            cellHeight: amountContainerHeight,
+            initialFontSize: styles.amount.fontSize,
+            minFontSize: 6,
+            color: styles.amount.color,
+            isVertical: true,
+            letterSpacing: Math.max(1, options.letterSpacing - 2),
+            fallbackFonts,
+            missingChars,
+          });
+          return;
+        }
+
+        pageSubtotalCents += toCents(item.amount);
+        drawCellText(page, options.giftLabel, fonts.giftLabelFont, {
+          x: colX,
+          y: line1Y,
+          cellWidth: colWidth,
+          cellHeight: giftTitleHeight,
+          initialFontSize: styles.label.fontSize,
+          minFontSize: 8,
+          color: styles.label.color,
+          isVertical: true,
+          letterSpacing: options.letterSpacing,
+          fallbackFonts,
+          missingChars,
+        });
+        drawCellText(page, item.amountText, fonts.amountFont, {
+          x: colX,
+          y: margin.bottom + numericAmountHeight,
+          cellWidth: colWidth,
+          cellHeight: chineseAmountHeight,
+          initialFontSize: styles.amount.fontSize,
+          minFontSize: 8,
+          color: styles.amount.color,
+          isVertical: true,
+          letterSpacing: options.letterSpacing,
+          fallbackFonts,
+          missingChars,
+        });
+        drawCellText(page, `\u00A5${item.amount}`, fonts.formalFont, {
+          x: colX,
+          y: margin.bottom + 5,
+          cellWidth: colWidth,
+          cellHeight: numericAmountHeight,
+          initialFontSize: 12,
+          minFontSize: 6,
+          color: numericColor,
+          isVertical: false,
+          fallbackFonts,
+          missingChars,
+        });
       });
-      drawCellText(page, item.amountText, fonts.amountFont, {
-        x: colX,
-        y: margin.bottom + numericAmountHeight,
-        cellWidth: colWidth,
-        cellHeight: chineseAmountHeight,
-        initialFontSize: styles.amount.fontSize,
-        minFontSize: 8,
-        color: styles.amount.color,
-        isVertical: true,
-        letterSpacing: options.letterSpacing,
-        fallbackFonts,
-        missingChars,
-      });
-      drawCellText(page, `\u00A5${item.amount}`, fonts.formalFont, {
-        x: colX,
-        y: margin.bottom + 5,
-        cellWidth: colWidth,
-        cellHeight: numericAmountHeight,
-        initialFontSize: 12,
-        minFontSize: 6,
-        color: numericColor,
-        isVertical: false,
-        fallbackFonts,
-        missingChars,
-      });
-    });
+    }
 
     let pageInfo = `第 ${p + 1} 页 / 共 ${mainContentTotalPages} 页`;
     if (options.partIndex && options.totalParts) {

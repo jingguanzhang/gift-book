@@ -42,10 +42,16 @@
   --cover-text-color: var(--custom-cover-text-color, #f5d4ab);
   --cover-text-font-family: var(--custom-cover-text-font, "KaiTi", "楷体", serif);
 
+  --remark-meta-font-size: var(--custom-remark-meta-size, 11px);
+  --remark-meta-color: var(--custom-remark-meta-color, #666666);
+  --remark-meta-font-family: var(--custom-remark-meta-font, "KaiTi", "楷体", serif);
+
   --theme-page-bg-image: url("../assets/page-bg-festive.jpg");
   --theme-cover-front-image: url("../assets/cover-front-festive.jpg");
   --theme-cover-back-image: url("../assets/cover-back-festive.jpg");
+  --theme-print-bg: var(--primary-bg-light);
   --theme-print-color: #ec403c;
+  --theme-print-base-color: #1f2937;
 }
 
 .theme-solemn {
@@ -65,9 +71,12 @@
 
   --type-color: var(--custom-type-color, #374151);
   --cover-text-color: var(--custom-cover-text-color, #ffffff);
+  --remark-meta-color: var(--custom-remark-meta-color, #333333);
 
   --theme-page-bg-image: url("../assets/page-bg-solemn.jpg");
   --theme-cover-front-image: url("../assets/cover-front-solemn.jpg");
   --theme-cover-back-image: url("../assets/cover-back-solemn.jpg");
-  --theme-print-color: #374151;
+  --theme-print-bg: #ffffff;
+  --theme-print-color: #000000;
+  --theme-print-base-color: #000000;
 }

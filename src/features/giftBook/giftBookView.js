@@ -1,9 +1,10 @@
 import { getTheme } from "../../config/themes.js";
 import { APP_EVENTS } from "../../core/eventBus.js";
 import { getItemsPerPage } from "../../domain/event.js";
-import { getPageRange, getTotalPages } from "../../domain/pagination.js";
+import { buildGiftSlotLayout } from "../../domain/pagination.js";
+import { resolveRemarkDisplay } from "../../domain/style.js";
 import { formatCurrency, fromCents, toCents } from "../../shared/money.js";
-import { buildGiftBookRows, populateGiftCells } from "../../ui/giftBookGrid.js";
+import { buildGiftBookRows } from "../../ui/giftBookGrid.js";
 
 /**
  * 右侧礼簿展示视图（网格渲染、统计汇总、分页与跳页、单元格点击委托）
@@ -57,10 +58,7 @@ export class GiftBookView {
     bus.on(APP_EVENTS.PAGE_CHANGED, () => this.render());
     bus.on(APP_EVENTS.EVENT_UPDATED, () => this.render());
     bus.on(APP_EVENTS.TOTALS_CHANGED, () => this.updateTotals());
-    bus.on(APP_EVENTS.GIFT_UPDATED, ({ giftIndex, record, amountChanged }) => {
-      this._updateSingleCell(giftIndex, record.data);
-      if (amountChanged) this.updateTotals();
-    });
+    bus.on(APP_EVENTS.GIFT_UPDATED, () => this.render());
   }
 
   _bindEvents() {
@@ -73,7 +71,7 @@ export class GiftBookView {
       const giftIndex = parseInt(cell.dataset.giftIndex, 10);
       if (Number.isNaN(giftIndex)) return;
 
-      if (cell.classList.contains("name-cell")) {
+      if (cell.classList.contains("name-cell") || cell.dataset.slotKind === "gift") {
         this.onSelectGift(giftIndex);
       } else if (cell.classList.contains("amount-cell")) {
         const record = this.store.get("gifts")[giftIndex];
@@ -108,41 +106,39 @@ export class GiftBookView {
     const event = this.store.get("currentEvent");
     if (!event) return;
     const gifts = this.store.get("gifts");
-    const currentPage = this.store.get("currentPage");
     const pageSize = getItemsPerPage(event);
-    const { start, end } = getPageRange(currentPage, pageSize, gifts.length);
+    const layout = buildGiftSlotLayout(gifts, pageSize);
+    const currentPage = Math.min(Math.max(1, this.store.get("currentPage")), layout.totalPages);
+    const pageSlots = layout.pages[currentPage - 1] || [];
+    const theme = getTheme(event.theme);
 
     this.contentEl.replaceChildren(
       buildGiftBookRows({
-        items: gifts.slice(start, end),
+        slots: pageSlots,
         itemsPerPage: pageSize,
-        typeLabel: getTheme(event.theme).giftLabel,
+        typeLabel: theme.giftLabel,
+        giftItemLabel: theme.giftItemLabel,
         mode: "screen",
-        pageOffset: start,
+        remarkDisplay: resolveRemarkDisplay(event.customStyle),
       })
     );
-    this.updateTotals();
-    this.updatePageInfo();
+    this.updateTotals(layout);
+    this.updatePageInfo(layout);
   }
 
-  _updateSingleCell(giftIndex, giftData) {
-    const nameCell = this.contentEl.querySelector(`.name-cell[data-gift-index="${giftIndex}"]`);
-    const amountCell = this.contentEl.querySelector(`.amount-cell[data-gift-index="${giftIndex}"]`);
-    if (!nameCell || !amountCell || !giftData) return;
-    populateGiftCells(nameCell, amountCell, giftData, { mode: "screen" });
-  }
-
-  updateTotals() {
+  updateTotals(precomputedLayout = null) {
     const event = this.store.get("currentEvent");
     if (!event) return;
-    const gifts = this.store.get("gifts");
     const pageSize = getItemsPerPage(event);
-    const { start, end } = getPageRange(this.store.get("currentPage"), pageSize, gifts.length);
+    const layout = precomputedLayout || buildGiftSlotLayout(this.store.get("gifts"), pageSize);
+    const currentPage = Math.min(Math.max(1, this.store.get("currentPage")), layout.totalPages);
+    const pageSlots = layout.pages[currentPage - 1] || [];
 
     let subtotalCents = 0;
-    for (let i = start; i < end; i++) {
-      const d = gifts[i]?.data;
-      if (d && !d.abolished) subtotalCents += toCents(d.amount);
+    for (const slot of pageSlots) {
+      if (slot.kind === "money" && slot.data && !slot.data.abolished) {
+        subtotalCents += toCents(slot.data.amount);
+      }
     }
 
     this.pageSubtotalEl.textContent = formatCurrency(fromCents(subtotalCents));
@@ -150,11 +146,13 @@ export class GiftBookView {
     this.totalGiversEl.textContent = String(this.store.get("totalGiversCache"));
   }
 
-  updatePageInfo() {
+  updatePageInfo(precomputedLayout = null) {
     const event = this.store.get("currentEvent");
     if (!event) return;
-    const currentPage = this.store.get("currentPage");
-    const totalPages = getTotalPages(this.store.get("gifts").length, getItemsPerPage(event));
+    const pageSize = getItemsPerPage(event);
+    const layout = precomputedLayout || buildGiftSlotLayout(this.store.get("gifts"), pageSize);
+    const currentPage = Math.min(Math.max(1, this.store.get("currentPage")), layout.totalPages);
+    const totalPages = layout.totalPages;
     const widthEm = Math.max(1.5, String(currentPage).length + 0.5);
 
     this.pageInfoEl.innerHTML = "";

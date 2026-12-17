@@ -8,7 +8,16 @@ import { createAppStore } from "../src/core/store.js";
 import { EventAssetCache } from "../src/infra/imageCache.js";
 import { waitForPrintResources } from "../src/services/export/browserPrintExporter.js";
 import { GiftRegistryPDF } from "../src/services/export/pdf/generator.js";
-import { hasFontGlyph, resolveCharFont, splitFontRuns, wrapPdfText } from "../src/services/export/pdf/textLayout.js";
+import { processPdfData, renderGiftsPages } from "../src/services/export/pdf/pageRenderers.js";
+import {
+  drawClampedHorizontalText,
+  drawCornerVerticalText,
+  drawCornerWrappedText,
+  hasFontGlyph,
+  resolveCharFont,
+  splitFontRuns,
+  wrapPdfText,
+} from "../src/services/export/pdf/textLayout.js";
 import { SpeechService } from "../src/services/speechService.js";
 import { StyleService } from "../src/services/styleService.js";
 import { ThemeApplier } from "../src/ui/themeApplier.js";
@@ -36,6 +45,10 @@ describe("静态资源与主题配置一致性", () => {
     assert.equal(solemn.assets.coverFront, "./assets/cover-front-solemn.jpg");
     assert.equal(solemn.styleDefaults.coverText.color, "#ffffff");
     assert.equal(solemn.pdfDefaults.coverText.color, "#ffffff");
+    assert.equal(festive.giftLabel, "贺礼");
+    assert.equal(festive.giftItemLabel, "礼");
+    assert.equal(solemn.giftLabel, "礼金");
+    assert.equal(solemn.giftItemLabel, "礼品");
   });
 
   it("SourceHanSerifCN-Heavy-LabelSubset.ttf 包含礼/贺/金/奠及常用红白事标签字形并保留兼容码位", () => {
@@ -97,7 +110,7 @@ describe("PDF 文本换行与字体回退", () => {
     assert.deepEqual([...missing], ["東"]);
   });
 
-  it("GiftRegistryPDF 端到端生成白事 PDF：焜自动回退不报错、仅缺失的繁体字被记录、边距避开四角花纹", async () => {
+  it("GiftRegistryPDF 端到端生成白事 PDF：焜自动回退不报错、仅缺失的繁体字被记录、保留原边距与白底黑线", async () => {
     const PDFLib = require("../vendor/pdf-lib.min.js");
     const fontkit = require("../vendor/fontkit.umd.min.js");
     const prevWindow = globalThis.window;
@@ -128,10 +141,9 @@ describe("PDF 文本换行与字体回退", () => {
         giftBookStyles: solemn.pdfDefaults,
       });
 
-      // 四角花纹在 A4 横版中距左右约 83pt，表格边距须 >= 88pt
-      assert.ok(gen.mainPageMargins.left >= 88);
-      assert.ok(gen.mainPageMargins.right >= 88);
-      assert.ok(gen.appendixMargins.left >= 88);
+      // 保持与原版一致的页边距，使表格外框与背景图四角花纹边框贴合重叠
+      assert.deepEqual(gen.mainPageMargins, { top: 28, bottom: 35, left: 30, right: 30 });
+      assert.deepEqual(gen.appendixMargins, { top: 70, bottom: 45, left: 60, right: 60 });
 
       const bytes = await gen.generate([
         { name: "张焜", amount: 500, type: "现金", remark: "老同学，送了花圈", amountText: "伍佰元整" },
@@ -140,6 +152,9 @@ describe("PDF 文本换行与字体回退", () => {
       assert.ok(bytes instanceof Uint8Array && bytes.length > 10000);
       const parsed = await PDFLib.PDFDocument.load(bytes);
       assert.equal(parsed.getPageCount(), 5);
+      // 确认内页背景图与封面/封底均以标准 RGB JPEG 嵌入，无 8-bit 灰度置灰图
+      const pdfLatin = Buffer.from(bytes).toString("latin1");
+      assert.doesNotMatch(pdfLatin, /\/ColorSpace\s*\/DeviceGray/);
       // 焜 在 NotoSansSC-Medium-Subset.ttf 中存在，不应出现在缺失列表；東/軍 缺失应被记录
       assert.equal(gen.lastMissingChars.includes("焜"), false);
       assert.equal(gen.lastMissingChars.includes("東"), true);
@@ -194,9 +209,9 @@ describe("语音播报提示与自定义 PDF 字体缓存", () => {
     assert.equal(resOk.warning, undefined);
   });
 
-  it("无 CacheStorage 时自定义 PDF 字体可回退保存在内存并校验扩展名与大小", async () => {
+  it("StyleService 保存本地 PDF 兜底字体、小字样式与显示开关，并在切换后清理旧缓存字体", async () => {
     const cache = new EventAssetCache();
-    const fakeFile = { name: "custom.ttf", size: 4, type: "font/ttf", arrayBuffer: async () => new Uint8Array([0, 1, 0, 0]).buffer };
+    const fakeFile = { name: "legacy.ttf", size: 4, type: "font/ttf", arrayBuffer: async () => new Uint8Array([0, 1, 0, 0]).buffer };
     const saveRes = await cache.savePdfFont(1, fakeFile);
     assert.equal(saveRes.ok, true);
     assert.equal(saveRes.persisted, false);
@@ -205,33 +220,188 @@ describe("语音播报提示与自定义 PDF 字体缓存", () => {
     const tooBig = await cache.savePdfFont(1, { name: "big.ttf", size: CONFIG.MAX_FONT_SIZE + 1 });
     assert.equal(tooBig.ok, false);
 
-    await cache.deletePdfFont(1);
-    assert.equal(await cache.getPdfFontBytes(1), null);
-
+    let persistedEvent = null;
     const store = createAppStore();
-    store.setState({ currentEvent: { id: 1, theme: "theme-festive" } });
+    store.setState({ currentEvent: { id: 1, theme: "theme-festive", customPdfFontName: "legacy.ttf" } });
     const styleSvc = new StyleService({
       store,
       bus: { emit() {} },
-      assetCache: cache,
-      localFonts: { getFamilyMap: () => new Map() },
-      eventService: { persistCurrentEvent: async () => {} },
+      assetCache: {
+        ...cache,
+        getBackgroundUrl: async () => null,
+        getCoverUrl: async () => null,
+        deleteBackground: async () => {},
+        deleteCover: async () => {},
+        deletePdfFont: (id) => cache.deletePdfFont(id),
+      },
+      localFonts: { getFamilyMap: () => new Map([["STSongti-SC-Regular", "Songti SC"]]) },
+      eventService: {
+        persistCurrentEvent: async (ev) => {
+          persistedEvent = ev;
+        },
+      },
       giftService: { reconcilePageAfterResize() {} },
     });
-    const badExt = await styleSvc.saveStyleSettings({
+    const res = await styleSvc.saveStyleSettings({
       bgFile: null,
       bgRemoved: false,
       coverFile: null,
       coverRemoved: false,
       coverCustom: false,
-      fontFile: { name: "bad.woff2", size: 10 },
-      fontRemoved: false,
       printOptions: {},
-      styleValues: {},
+      styleValues: {
+        pdfFallback: { font: "STSongti-SC-Regular" },
+        remarkMeta: { size: "10", color: "#444444", font: "" },
+        remarkDisplay: { address: true, relation: true, phone: false },
+      },
       itemsPerPage: 12,
     });
-    assert.equal(badExt.ok, false);
-    assert.match(badExt.error, /\.ttf|\.otf/);
+    assert.equal(res.ok, true);
+    assert.deepEqual(persistedEvent.customStyle.pdfFallback, { font: "STSongti-SC-Regular", fontFamily: "Songti SC" });
+    assert.deepEqual(persistedEvent.customStyle.remarkMeta, { size: 10, color: "#444444" });
+    assert.deepEqual(persistedEvent.customStyle.remarkDisplay, { phone: false });
+    assert.equal(persistedEvent.customPdfFontName, "");
+    assert.equal(await cache.getPdfFontBytes(1), null);
+  });
+
+  it("PDF 小字布局（地址左上缩放、电话右下竖排缩放、关系底中两行省略）与礼品合并/跨页拆分绘制", () => {
+    const mono = { widthOfTextAtSize: (s, sz) => Array.from(s).length * sz };
+    const makeRecorder = () => {
+      const texts = [];
+      const lines = [];
+      const rects = [];
+      return {
+        texts,
+        lines,
+        rects,
+        drawText: (text, opts) => texts.push({ text, ...opts }),
+        drawLine: (opts) => lines.push(opts),
+        drawRectangle: (opts) => rects.push(opts),
+      };
+    };
+
+    // 地址左上角：超长自动缩小字号
+    const addrPage = makeRecorder();
+    drawCornerWrappedText(addrPage, "北京市朝阳区建国门外大街一号国贸大厦三期A座", mono, {
+      x: 10,
+      yTop: 200,
+      maxWidth: 50,
+      maxHeight: 24,
+      initialFontSize: 9,
+      minFontSize: 4,
+      color: "c",
+    });
+    assert.ok(addrPage.texts.length >= 2);
+    assert.ok(addrPage.texts.every((t) => t.x === 10 && t.size < 9 && t.size >= 4));
+
+    // 电话右下角竖排：y 严格递减，超长自动缩放
+    const phonePage = makeRecorder();
+    drawCornerVerticalText(phonePage, "13800138000-123456", mono, {
+      xRight: 70,
+      yBottom: 20,
+      maxWidth: 16,
+      maxHeight: 80,
+      initialFontSize: 9,
+      minFontSize: 3.5,
+      color: "c",
+    });
+    assert.equal(phonePage.texts.length, 18);
+    assert.ok(phonePage.texts[0].size < 9);
+    assert.ok(phonePage.texts[0].y > phonePage.texts[1].y);
+
+    // 关系底部最多 2 行，超长以省略号截断
+    const relPage = makeRecorder();
+    const relH = drawClampedHorizontalText(relPage, "大学宿舍上下铺二十年老同学兼项目合伙人", mono, {
+      x: 0,
+      yBottom: 10,
+      maxWidth: 40,
+      initialFontSize: 8,
+      minFontSize: 5,
+      maxLines: 2,
+      color: "c",
+    });
+    assert.ok(relH > 0);
+    assert.equal(relPage.texts.length, 2);
+    assert.ok(relPage.texts[1].text.endsWith("…"));
+
+    // renderGiftsPages：第1条有礼品合并（跳过姓名行竖线），第2条跨页拆分（两页都绘制姓名，且次页不重复计入小计）
+    const pages = [];
+    const pdfDoc = {
+      addPage: () => {
+        const p = makeRecorder();
+        p.getSize = () => ({ width: 841.89, height: 595.28 });
+        pages.push(p);
+        return p;
+      },
+    };
+    const rows = [
+      {
+        name: "张三",
+        amount: 200,
+        type: "现金",
+        amountText: "贰佰元整",
+        remark: "礼品：茅台",
+        remarkData: { gift: "茅台", address: "朝阳区", phone: "13800138000", relation: "老同学" },
+      },
+      {
+        name: "李四",
+        amount: 500,
+        type: "现金",
+        amountText: "伍佰元整",
+        remark: "礼品：茶具",
+        remarkData: { gift: "茶具" },
+      },
+    ];
+    const processed = processPdfData(rows, 3);
+    assert.equal(processed.mainContentTotalPages, 2);
+    assert.equal(processed.remarks[1].position, "第1页第3人");
+
+    const ctx = {
+      pdfDoc,
+      fonts: { mainFont: mono, giftLabelFont: mono, formalFont: mono, amountFont: mono, coverFont: mono, remarkMetaFont: mono },
+      fallbackFonts: [mono],
+      missingChars: new Set(),
+      images: { bg: null },
+      options: {
+        itemsPerPage: 3,
+        giftLabel: "贺礼",
+        giftItemLabel: "礼",
+        letterSpacing: 2,
+        remarkDisplay: { address: true, relation: true, phone: false },
+      },
+      pageSize: [841.89, 595.28],
+      mainPageMargins: { top: 28, bottom: 35, left: 30, right: 30 },
+      footerMargins: { left: 30, right: 30 },
+      styles: {
+        name: { fontSize: 16, color: "c" },
+        label: { fontSize: 14, color: "c" },
+        amount: { fontSize: 14, color: "c" },
+        remarkMeta: { fontSize: 8, color: "c" },
+        pageInfo: { fontSize: 10, baseColor: "c" },
+      },
+      colors: { red: "r", black: "b" },
+    };
+    renderGiftsPages(ctx, processed);
+    assert.equal(pages.length, 2);
+
+    const p1All = pages[0].texts.map((t) => t.text).join("");
+    const p2All = pages[1].texts.map((t) => t.text).join("");
+    // 第1页有张三、李四、朝阳区、老同学，但 phone 关闭后不出现电话
+    assert.ok(p1All.includes("张") && p1All.includes("三"));
+    assert.ok(p1All.includes("李") && p1All.includes("四"));
+    assert.ok(p1All.includes("朝阳区"));
+    assert.ok(p1All.includes("老同学"));
+    assert.equal(p1All.includes("13800138000"), false);
+    assert.ok(p1All.includes("本页小计: ¥700.00"));
+    // 第2页跨页拆分后仍绘制李四与礼品“茶具”，且不重复计入金额
+    assert.ok(p2All.includes("李") && p2All.includes("四"));
+    assert.ok(p2All.includes("茶") && p2All.includes("具"));
+    assert.ok(p2All.includes("本页小计: ¥0.00"));
+
+    // 第1页第1条竖线（列0与列1之间，张三合并）止于 line2Y，第2条竖线通顶
+    const vLines = pages[0].lines.filter((l) => l.start.x === l.end.x);
+    assert.equal(vLines.length, 2);
+    assert.ok(vLines[0].end.y < vLines[1].end.y);
   });
 
   it("ThemeApplier 仅按当前主题预加载一次资源，waitForPrintResources 等待 decode 与 fonts.ready", async () => {

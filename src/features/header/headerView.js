@@ -1,4 +1,5 @@
 import { ASSETS } from "../../config/constants.js";
+import { DEFAULT_THEME_ID, getTheme } from "../../config/themes.js";
 import { APP_EVENTS } from "../../core/eventBus.js";
 import { escapeHtml } from "../../shared/escape.js";
 
@@ -30,18 +31,56 @@ export class HeaderView {
     this.triggerEl = triggerEl;
     this.dropdownEl = dropdownEl;
     this.supportBtn = supportBtn;
+    this._supportAnchor = supportBtn && typeof document !== "undefined" ? document.createComment("support-btn-anchor") : null;
+    this._supportVisible = false;
     this.modal = modal;
     this.handlers = handlers;
 
     this._renderMenu();
     this._bindEvents();
+    this.setSupportVisible(false);
 
-    bus.on(APP_EVENTS.EVENT_ENTERED, ({ event }) => this.setTitle(event.name));
-    bus.on(APP_EVENTS.EVENT_UPDATED, ({ event }) => this.setTitle(event.name));
+    bus.on(APP_EVENTS.EVENT_ENTERED, ({ event }) => {
+      this.setTitle(event.name);
+      this.applyTheme(event.theme);
+    });
+    bus.on(APP_EVENTS.EVENT_UPDATED, ({ event }) => {
+      this.setTitle(event.name);
+      this.applyTheme(event.theme);
+    });
+    bus.on(APP_EVENTS.EVENT_STYLE_CHANGED, ({ event }) => this.applyTheme(event?.theme));
+    bus.on(APP_EVENTS.EVENT_LEFT, () => this.applyTheme(DEFAULT_THEME_ID));
   }
 
   setTitle(name) {
     if (this.titleEl) this.titleEl.textContent = name || "";
+  }
+
+  applyTheme(themeId) {
+    const visible = getTheme(themeId).showSupportButton !== false;
+    this.setSupportVisible(visible);
+  }
+
+  /**
+   * 按主题控制右上角支持/赞赏按钮是否挂载到 DOM（白事时不渲染，避免出现红心/打赏入口）
+   * @param {boolean} visible
+   */
+  setSupportVisible(visible) {
+    this._supportVisible = Boolean(visible);
+    if (!this.supportBtn) return;
+    if (this._supportVisible) {
+      this.supportBtn.hidden = false;
+      this.supportBtn.classList?.remove("hidden");
+      if (this._supportAnchor?.parentNode && !this.supportBtn.parentNode) {
+        this._supportAnchor.replaceWith(this.supportBtn);
+      }
+    } else {
+      this.supportBtn.hidden = true;
+      this.supportBtn.classList?.add("hidden");
+      if (this.supportBtn.parentNode && this._supportAnchor) {
+        this.supportBtn.replaceWith(this._supportAnchor);
+      }
+    }
   }
 
   _renderMenu() {
@@ -73,6 +112,7 @@ export class HeaderView {
   }
 
   openSupportModal() {
+    if (!this._supportVisible) return;
     const imgBoxClass =
       "w-48 h-48 bg-gray-50 border-2 border-dashed border-gray-300 rounded-xl flex items-center justify-center overflow-hidden mb-3 relative group transition-all hover:border-solid";
 

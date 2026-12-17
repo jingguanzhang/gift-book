@@ -81,19 +81,107 @@
   font-size: clamp(10px, 1.3vw, 14px);
 }
 
-.mark {
-  font-size: clamp(10px, 1.3vw, 14px);
-  letter-spacing: 1px;
-  color: var(--primary-color);
-  white-space: nowrap;
-  line-height: 1.2;
-  height: 2.5em;
+.name-cell-merged {
+  grid-column: span 2;
+}
+
+.name-bottom-marks {
+  position: absolute;
+  bottom: 0.4rem;
+  left: 3px;
+  right: 3px;
+  writing-mode: horizontal-tb;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  align-items: center;
+  gap: 1px;
+  pointer-events: none;
+  letter-spacing: 0.5px;
+  line-height: 1.2;
+}
+
+.mark-relation {
+  font-family: var(--remark-meta-font-family);
+  color: var(--remark-meta-color);
+  font-size: calc(var(--remark-meta-font-size) * var(--meta-scale, 1));
+  font-weight: normal;
+  max-width: 100%;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  word-break: break-all;
+}
+
+.mark-status {
+  font-size: clamp(10px, 1.1vw, 13px);
+  color: var(--primary-color);
+  white-space: nowrap;
+  font-weight: bold;
+}
+
+.meta-address {
   position: absolute;
-  bottom: 1vw;
+  top: 3px;
+  left: 3px;
+  right: 3px;
   writing-mode: horizontal-tb;
+  text-align: left;
+  font-family: var(--remark-meta-font-family);
+  color: var(--remark-meta-color);
+  font-size: calc(var(--remark-meta-font-size) * var(--meta-scale, 1));
+  font-weight: normal;
+  letter-spacing: 0;
+  line-height: 1.15;
+  word-break: break-all;
+  pointer-events: none;
+}
+
+.meta-phone {
+  position: absolute;
+  right: 2px;
+  bottom: 3px;
+  max-height: 55%;
+  writing-mode: vertical-lr;
+  text-orientation: upright;
+  text-align: right;
+  font-family: var(--remark-meta-font-family);
+  color: var(--remark-meta-color);
+  font-size: calc(var(--remark-meta-font-size) * var(--meta-scale, 1));
+  font-weight: normal;
+  letter-spacing: 0;
+  line-height: 1.05;
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.name-cell.has-relation .meta-phone {
+  bottom: calc(var(--remark-meta-font-size) * 2.6 + 6px);
+}
+
+.gift-item-cell {
+  display: grid;
+  place-items: center;
+  padding: 8px 2px;
+  grid-template-columns: 1fr;
+}
+
+.gift-item-text {
+  writing-mode: vertical-lr;
+  text-orientation: mixed;
+  white-space: pre-wrap;
+  text-align: center;
+  letter-spacing: 1px;
+  line-height: 1.25;
+  max-height: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: calc(var(--amount-chinese-font-size) * var(--gift-scale, 1));
+  color: var(--amount-chinese-color);
+  font-family: var(--amount-chinese-font-family);
 }
 
 /* 超长文字缩放 */

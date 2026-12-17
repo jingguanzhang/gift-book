@@ -116,9 +116,8 @@
                 <label class="text-sm font-medium text-gray-700 whitespace-nowrap">收款类型：</label>
                 <div id="payment-type-options" class="flex flex-wrap gap-x-3 gap-y-2"></div>
               </div>
-              <textarea id="guest-remark-custom" class="w-full p-3 border rounded-lg focus:ring-2 themed-ring" rows="2" placeholder="备注内容（选填）" data-remark-type="custom"></textarea>
               <div class="flex flex-wrap items-center gap-x-1 gap-y-2">
-                <label class="text-sm font-medium text-gray-700 whitespace-nowrap">更多备注：</label>
+                <label class="text-sm font-medium text-gray-700 whitespace-nowrap">备注：</label>
                 <div id="remark-preset-buttons" class="flex flex-wrap gap-2"></div>
               </div>
               <div id="remark-inputs-container" class="space-y-2"></div>
@@ -176,7 +175,7 @@
 
     <!-- 右上角悬浮按钮 -->
     <div class="absolute lg:fixed top-5 right-5 flex gap-3 z-40">
-      <button id="support-btn" type="button" class="bg-white/80 backdrop-blur rounded-full p-2 shadow-sm hover:shadow-md transition-all group" title="联系/支持作者">
+      <button id="support-btn" type="button" hidden class="bg-white/80 backdrop-blur rounded-full p-2 shadow-sm hover:shadow-md transition-all group" title="联系/支持作者">
         <i class="ri-heart-3-line text-2xl text-red-500 group-hover:scale-110 transition-transform block"></i>
       </button>
       <button id="fullscreen-btn" type="button" class="bg-white/80 backdrop-blur rounded-full p-2 shadow-sm hover:shadow-md transition-all" title="全屏/退出全屏">

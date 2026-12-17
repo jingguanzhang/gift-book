@@ -9,7 +9,16 @@ import {
   searchGiftsByName,
   validateGiftInput,
 } from "../src/domain/gift.js";
-import { clampPage, formatPositionLabel, getInitialPage, getPageForIndex, getTotalPages } from "../src/domain/pagination.js";
+import {
+  buildGiftSlotLayout,
+  clampPage,
+  formatPositionLabel,
+  getInitialPage,
+  getPageForIndex,
+  getRecordIndexRangeForSlotPage,
+  getTotalPages,
+  groupPageSlots,
+} from "../src/domain/pagination.js";
 import { formatVerticalName, maskName } from "../src/shared/privacy.js";
 
 describe("gift 领域规则", () => {
@@ -78,6 +87,37 @@ describe("pagination 与 privacy 工具", () => {
     assert.equal(clampPage(99, 24, 12), 2);
     assert.equal(getPageForIndex(12, 12), 2);
     assert.equal(formatPositionLabel(12, 12), "第2页第1人");
+  });
+
+  it("含礼品双列槽位分页：同页向后合并，跨页空间不足时拆分为礼金与礼品并各自保留姓名", () => {
+    const entries = [
+      { id: 1, data: { name: "甲", amount: 100 } },
+      { id: 2, data: { name: "乙", amount: 200, remarkData: { gift: "茅台" } } },
+      { id: 3, data: { name: "丙", amount: 300, remarkData: { gift: "茶具\n礼盒" } } },
+    ];
+    // 共 5 列（甲=1, 乙=2, 丙=2），每页 4 列 -> 第1页 [甲, 乙金, 乙品, 丙金]，第2页 [丙品]
+    const layout = buildGiftSlotLayout(entries, 4);
+    assert.equal(layout.totalSlots, 5);
+    assert.equal(layout.totalPages, 2);
+    assert.deepEqual(layout.recordSlotStart, [0, 1, 3]);
+
+    const p1Groups = groupPageSlots(layout.pages[0]);
+    assert.deepEqual(
+      p1Groups.map((g) => ({ name: g.data.name, span: g.span, startCol: g.startCol, kinds: g.slots.map((s) => s.kind) })),
+      [
+        { name: "甲", span: 1, startCol: 0, kinds: ["money"] },
+        { name: "乙", span: 2, startCol: 1, kinds: ["money", "gift"] },
+        { name: "丙", span: 1, startCol: 3, kinds: ["money"] },
+      ]
+    );
+    const p2Groups = groupPageSlots(layout.pages[1]);
+    assert.deepEqual(
+      p2Groups.map((g) => ({ name: g.data.name, span: g.span, startCol: g.startCol, kinds: g.slots.map((s) => s.kind) })),
+      [{ name: "丙", span: 1, startCol: 0, kinds: ["gift"] }]
+    );
+
+    assert.deepEqual(getRecordIndexRangeForSlotPage(layout, 1), { start: 0, end: 3 });
+    assert.deepEqual(getRecordIndexRangeForSlotPage(layout, 2), { start: 2, end: 3 });
   });
 
   it("姓名脱敏与两字竖排间距", () => {

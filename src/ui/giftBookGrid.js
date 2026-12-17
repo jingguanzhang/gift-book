@@ -1,53 +1,145 @@
 import { isGiftModified } from "../domain/audit.js";
-import { hasRemarkData } from "../domain/remark.js";
+import { groupPageSlots } from "../domain/pagination.js";
+import { normalizeRemarkData } from "../domain/remark.js";
+import { DEFAULT_REMARK_DISPLAY } from "../domain/style.js";
 import { amountToChinese } from "../shared/money.js";
 import { formatVerticalName, maskName } from "../shared/privacy.js";
 
 /**
- * 填充单个姓名单元格与金额单元格的 DOM（全部使用 textContent，杜绝 XSS）
- * @param {HTMLElement} nameCell
- * @param {HTMLElement} amountCell
- * @param {object} giftData 解密后的礼金数据（或副屏同步的精简对象）
- * @param {{ mode: "screen"|"print"|"guest", hidePrivacy?: boolean, isLatest?: boolean, amountChinese?: string }} options
+ * 根据文本长度返回自适应缩放系数（供 CSS calc(var(--*-font-size) * var(--*-scale)) 使用）
+ * @param {string} text
+ * @param {Array<[number, number]>} thresholds 按长度升序的 [最大长度, 缩放系数]
+ * @param {number} minScale
  */
-export function populateGiftCells(nameCell, amountCell, giftData, options) {
-  const { mode, hidePrivacy = false, isLatest = false } = options;
+function pickTextScale(text, thresholds, minScale) {
+  const len = Array.from(String(text || "")).length;
+  for (const [limit, scale] of thresholds) {
+    if (len <= limit) return scale;
+  }
+  return minScale;
+}
+
+/**
+ * 填充单个姓名单元格（支持 1 列或合并 2 列、关系小字及打印态地址/电话角标，全部使用 textContent）
+ * @param {HTMLElement} nameCell
+ * @param {object} giftData
+ * @param {{
+ *   mode: "screen"|"print"|"guest",
+ *   hidePrivacy?: boolean,
+ *   isLatest?: boolean,
+ *   span?: 1|2,
+ *   remarkDisplay?: { address?: boolean, relation?: boolean, phone?: boolean },
+ * }} options
+ */
+export function populateNameCell(nameCell, giftData, options) {
+  const { mode, hidePrivacy = false, isLatest = false, span = 1, remarkDisplay = DEFAULT_REMARK_DISPLAY } = options;
   const isAbolished = mode !== "guest" && giftData.abolished === true;
   const isModified = mode !== "guest" && isGiftModified(giftData);
-  const hasRemarks = mode !== "guest" && hasRemarkData(giftData);
+  const remark = mode !== "guest" ? normalizeRemarkData(giftData.remarkData) : {};
+
+  const showAddress = mode === "print" && remarkDisplay.address !== false && Boolean(remark.address);
+  const showPhone = mode === "print" && remarkDisplay.phone !== false && Boolean(remark.phone);
+  const showRelation = mode !== "guest" && remarkDisplay.relation !== false && Boolean(remark.relation);
 
   const rawName = mode === "guest" ? maskName(giftData.name, hidePrivacy, isLatest) : String(giftData.name || "");
   const displayName = formatVerticalName(rawName);
   const charLen = Array.from(rawName).length;
 
   nameCell.replaceChildren();
+  nameCell.classList.toggle("name-cell-merged", span === 2);
+  nameCell.classList.toggle("has-relation", showRelation);
+
+  if (showAddress) {
+    const addrDiv = document.createElement("div");
+    addrDiv.className = "meta-address";
+    const factor = span === 2 ? 2 : 1;
+    const scale = pickTextScale(
+      remark.address,
+      [
+        [8 * factor, 1],
+        [14 * factor, 0.88],
+        [22 * factor, 0.76],
+        [32 * factor, 0.65],
+      ],
+      0.55
+    );
+    addrDiv.style.setProperty("--meta-scale", String(scale));
+    addrDiv.textContent = remark.address;
+    nameCell.appendChild(addrDiv);
+  }
+
   const nameDiv = document.createElement("div");
   nameDiv.className = `name${charLen > 4 ? " scale" : ""}${isAbolished ? " opacity-50" : ""}`;
   nameDiv.textContent = displayName;
   nameCell.appendChild(nameDiv);
 
-  if (mode !== "guest" && (hasRemarks || isModified || isAbolished)) {
-    const mark = document.createElement("div");
-    mark.className = "mark";
-    if (hasRemarks) {
-      const p = document.createElement("p");
-      p.textContent = "*已备注";
-      mark.appendChild(p);
+  if (showPhone) {
+    const phoneDiv = document.createElement("div");
+    phoneDiv.className = "meta-phone";
+    const scale = pickTextScale(
+      remark.phone,
+      [
+        [11, 1],
+        [15, 0.86],
+        [20, 0.72],
+        [28, 0.6],
+      ],
+      0.5
+    );
+    phoneDiv.style.setProperty("--meta-scale", String(scale));
+    phoneDiv.textContent = remark.phone;
+    nameCell.appendChild(phoneDiv);
+  }
+
+  if (mode !== "guest" && (showRelation || isModified || isAbolished)) {
+    const bottom = document.createElement("div");
+    bottom.className = "name-bottom-marks";
+
+    if (showRelation) {
+      const relEl = document.createElement("p");
+      relEl.className = "mark-relation";
+      const factor = span === 2 ? 2 : 1;
+      const scale = pickTextScale(
+        remark.relation,
+        [
+          [4 * factor, 1],
+          [8 * factor, 0.9],
+          [12 * factor, 0.8],
+          [18 * factor, 0.7],
+        ],
+        0.62
+      );
+      relEl.style.setProperty("--meta-scale", String(scale));
+      relEl.textContent = remark.relation.replace(/\r?\n/g, " ");
+      bottom.appendChild(relEl);
     }
+
     if (isModified) {
       const p = document.createElement("p");
+      p.className = "mark-status";
       p.textContent = "*已修改";
-      mark.appendChild(p);
+      bottom.appendChild(p);
     }
     if (isAbolished) {
       const p = document.createElement("p");
-      p.className = "text-red-600";
+      p.className = "mark-status text-red-600";
       p.textContent = "*已作废";
-      mark.appendChild(p);
+      bottom.appendChild(p);
     }
-    nameCell.appendChild(mark);
+    nameCell.appendChild(bottom);
   }
 
+  if (mode === "guest" && isLatest) {
+    nameCell.classList.add("latest-entry");
+  }
+}
+
+/**
+ * 填充单个礼金金额单元格
+ */
+export function populateAmountCell(amountCell, giftData, options) {
+  const { mode, isLatest = false } = options;
+  const isAbolished = mode !== "guest" && giftData.abolished === true;
   const chinese = options.amountChinese || amountToChinese(giftData.amount);
   const numericStr = String(giftData.amount ?? 0);
   const absDigits = Math.abs(Number(giftData.amount) || 0).toString().length;
@@ -64,25 +156,71 @@ export function populateGiftCells(nameCell, amountCell, giftData, options) {
   amountCell.append(cnDiv, numDiv);
 
   if (mode === "guest" && isLatest) {
-    nameCell.classList.add("latest-entry");
     amountCell.classList.add("latest-entry");
   }
 }
 
 /**
+ * 填充单个礼品内容单元格（竖排、支持多行文本与超长缩放）
+ */
+export function populateGiftItemCell(cell, giftText, { isAbolished = false } = {}) {
+  cell.replaceChildren();
+  cell.classList.add("gift-item-cell");
+  const textDiv = document.createElement("div");
+  const normalized = String(giftText || "").replace(/\r\n/g, "\n");
+  const scale = pickTextScale(
+    normalized.replace(/\n/g, ""),
+    [
+      [8, 1],
+      [14, 0.85],
+      [22, 0.72],
+      [34, 0.6],
+      [50, 0.5],
+    ],
+    0.42
+  );
+  textDiv.className = `gift-item-text${isAbolished ? " opacity-50 line-through" : ""}`;
+  textDiv.style.setProperty("--gift-scale", String(scale));
+  textDiv.textContent = normalized;
+  cell.appendChild(textDiv);
+}
+
+/**
+ * 填充单个姓名单元格与金额单元格的 DOM（保留兼容导出）
+ */
+export function populateGiftCells(nameCell, amountCell, giftData, options) {
+  populateNameCell(nameCell, giftData, options);
+  populateAmountCell(amountCell, giftData, options);
+}
+
+/**
  * 构建一页传统竖排礼簿的三行网格（主屏 / 打印 / 副屏共用）
  * @param {{
- *   items: Array<any>,
+ *   items?: Array<any>,
+ *   slots?: Array<any>,
  *   itemsPerPage: number,
  *   typeLabel: string,
+ *   giftItemLabel?: string,
  *   mode: "screen"|"print"|"guest",
  *   pageOffset?: number,
  *   hidePrivacy?: boolean,
  *   latestGiftId?: any,
+ *   remarkDisplay?: { address?: boolean, relation?: boolean, phone?: boolean },
  * }} options
  * @returns {DocumentFragment}
  */
-export function buildGiftBookRows({ items, itemsPerPage, typeLabel, mode, pageOffset = 0, hidePrivacy = false, latestGiftId = null }) {
+export function buildGiftBookRows({
+  items = [],
+  slots = null,
+  itemsPerPage,
+  typeLabel,
+  giftItemLabel = "礼",
+  mode,
+  pageOffset = 0,
+  hidePrivacy = false,
+  latestGiftId = null,
+  remarkDisplay = DEFAULT_REMARK_DISPLAY,
+}) {
   const fragment = document.createDocumentFragment();
   const nameRow = document.createElement("div");
   nameRow.className = "gift-book-row";
@@ -91,10 +229,79 @@ export function buildGiftBookRows({ items, itemsPerPage, typeLabel, mode, pageOf
   const amountRow = document.createElement("div");
   amountRow.className = "gift-book-row";
 
-  for (let i = 0; i < itemsPerPage; i++) {
-    const entry = items[i];
-    const giftData = mode === "guest" ? entry : entry?.data;
+  const pageSlots = Array.isArray(slots)
+    ? slots.slice(0, itemsPerPage)
+    : items.slice(0, itemsPerPage).map((entry, idx) => ({
+        kind: "money",
+        entry,
+        data: mode === "guest" ? entry : entry?.data,
+        giftIndex: pageOffset + idx,
+        hasGiftPair: false,
+      }));
 
+  const groups = groupPageSlots(pageSlots);
+  let usedCols = 0;
+
+  for (const group of groups) {
+    const giftData = mode === "guest" ? group.entry : group.data;
+    const isLatest = mode === "guest" && latestGiftId !== null && latestGiftId !== undefined && group.entry?.id === latestGiftId;
+
+    const nameCell = document.createElement("div");
+    nameCell.className = "book-cell name-cell";
+    if (giftData) {
+      populateNameCell(nameCell, giftData, {
+        mode,
+        hidePrivacy,
+        isLatest,
+        span: group.span,
+        remarkDisplay,
+      });
+      if (mode === "screen") {
+        nameCell.dataset.giftIndex = String(group.giftIndex);
+      }
+    } else if (group.span === 2) {
+      nameCell.classList.add("name-cell-merged");
+    }
+    nameRow.appendChild(nameCell);
+
+    for (const slot of group.slots) {
+      const slotData = mode === "guest" ? slot.entry : slot.data;
+      const typeCell = document.createElement("div");
+      typeCell.className = "book-cell type-cell";
+      typeCell.textContent = slot.kind === "gift" ? giftItemLabel : typeLabel;
+
+      const amountCell = document.createElement("div");
+      amountCell.className = "book-cell amount-cell";
+
+      if (slotData) {
+        if (slot.kind === "gift") {
+          populateGiftItemCell(amountCell, slot.giftText, {
+            isAbolished: mode !== "guest" && slotData.abolished === true,
+          });
+          if (mode === "screen") {
+            amountCell.dataset.giftIndex = String(slot.giftIndex);
+            amountCell.dataset.slotKind = "gift";
+          }
+        } else {
+          populateAmountCell(amountCell, slotData, {
+            mode,
+            isLatest,
+            amountChinese: mode === "guest" ? slot.entry?.amountChinese : undefined,
+          });
+          if (mode === "screen") {
+            amountCell.dataset.giftIndex = String(slot.giftIndex);
+            amountCell.dataset.slotKind = "money";
+          }
+        }
+      }
+
+      typeRow.appendChild(typeCell);
+      amountRow.appendChild(amountCell);
+      usedCols += 1;
+    }
+  }
+
+  for (let i = usedCols; i < itemsPerPage; i++) {
     const nameCell = document.createElement("div");
     nameCell.className = "book-cell name-cell";
 
@@ -104,22 +311,6 @@ export function buildGiftBookRows({ items, itemsPerPage, typeLabel, mode, pageOf
 
     const amountCell = document.createElement("div");
     amountCell.className = "book-cell amount-cell";
-
-    if (giftData) {
-      const isLatest = mode === "guest" && latestGiftId !== null && latestGiftId !== undefined && entry.id === latestGiftId;
-      populateGiftCells(nameCell, amountCell, giftData, {
-        mode,
-        hidePrivacy,
-        isLatest,
-        amountChinese: mode === "guest" ? entry.amountChinese : undefined,
-      });
-
-      if (mode === "screen") {
-        const giftIndex = String(pageOffset + i);
-        nameCell.dataset.giftIndex = giftIndex;
-        amountCell.dataset.giftIndex = giftIndex;
-      }
-    }
 
     nameRow.appendChild(nameCell);
     typeRow.appendChild(typeCell);
