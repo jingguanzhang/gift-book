@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { APP_EVENTS, EventBus } from "../src/core/eventBus.js";
+import { Registry } from "../src/core/registry.js";
+import { createAppStore } from "../src/core/store.js";
+import { buildCustomStyleDiff, resolveFieldFontFamily, resolvePdfStyles } from "../src/domain/style.js";
+import { GiftService } from "../src/services/giftService.js";
+import { escapeHtml } from "../src/shared/escape.js";
+
+function createFakeCrypto() {
+  return {
+    encrypt: (data, key) => `${key}::${JSON.stringify(data)}`,
+    decrypt: (cipher, key) => {
+      if (typeof cipher !== "string" || !cipher.startsWith(`${key}::`)) return null;
+      return JSON.parse(cipher.slice(key.length + 2));
+    },
+    hash: (p) => `hash_${p}`,
+  };
+}
+
+describe("style 领域逻辑与转义", () => {
+  it("diff 仅保留非默认值并记录已选 fontFamily，不保存全量 localFonts", () => {
+    const familyMap = new Map([["STSongti-SC-Regular", "Songti SC"]]);
+    const diff = buildCustomStyleDiff(
+      "theme-festive",
+      {
+        name: { size: "20", color: "#333333", font: "" },
+        type: { size: "24", color: "#cc0000", font: "STSongti-SC-Regular" },
+        pageInfo: { themeColor: "#000000", baseColor: "#1f2937", font: "" },
+      },
+      familyMap
+    );
+    assert.deepEqual(diff, {
+      type: { font: "STSongti-SC-Regular", fontFamily: "Songti SC", size: 24 },
+      pageInfo: { themeColor: "#000000" },
+    });
+    assert.equal(resolveFieldFontFamily(diff, "type"), "Songti SC");
+    // 兼容旧版 customStyle.localFonts
+    assert.equal(
+      resolveFieldFontFamily({ name: { font: "LegacyPS" }, localFonts: [{ postscriptName: "LegacyPS", family: "LegacyFam" }] }, "name"),
+      "LegacyFam"
+    );
+  });
+
+  it("resolvePdfStyles 按主题回退默认值", () => {
+    const solemn = resolvePdfStyles("theme-solemn", {});
+    assert.equal(solemn.label.color, "#374151");
+    assert.equal(solemn.pageInfo.themeColor, "#374151");
+  });
+
+  it("escapeHtml 转义危险字符", () => {
+    assert.equal(escapeHtml(`<img src=x onerror="alert('1')">&`), "&lt;img src=x onerror=&quot;alert(&#39;1&#39;)&quot;&gt;&amp;");
+  });
+});
+
+describe("GiftService 解密守卫与切换取消", () => {
+  it("ensureAllDecrypted 在后台解密前确保全部记录可读且总额准确", async () => {
+    const crypto = createFakeCrypto();
+    const store = createAppStore();
+    const bus = new EventBus();
+    const rawGifts = Array.from({ length: 30 }, (_, i) => ({
+      id: i + 1,
+      eventId: 1,
+      guestLevelWeight: 0,
+      levelUpdateTime: 0,
+      encryptedData: crypto.encrypt({ name: `宾客${i + 1}`, amount: 100, type: "现金" }, "pw"),
+    }));
+
+    const giftRepo = { fetchOrderedByEvent: async () => rawGifts };
+    const authService = { verify: async () => "pw" };
+    const service = new GiftService({ store, bus, giftRepo, crypto, authService });
+
+    store.setState({
+      sessionVersion: 1,
+      currentEvent: { id: 1, endDateTime: "2099-01-01T00:00", startDateTime: "2020-01-01T00:00", itemsPerPage: 12 },
+      currentPassword: "pw",
+    });
+
+    await service.loadForCurrentEvent();
+    // 初始仅解密最后一页（第 3 页，索引 24..29 共 6 条）
+    assert.equal(store.get("currentPage"), 3);
+    assert.equal(store.get("allDecrypted"), false);
+    assert.equal(store.get("totalGiversCache"), 6);
+
+    await service.ensureAllDecrypted();
+    assert.equal(store.get("allDecrypted"), true);
+    assert.equal(store.get("totalGiversCache"), 30);
+    assert.equal(store.get("totalAmountCache"), 3000);
+  });
+
+  it("切换事项递增 sessionVersion 后旧加载结果不会污染新状态", async () => {
+    const crypto = createFakeCrypto();
+    const store = createAppStore();
+    const bus = new EventBus();
+    let resolveSlowFetch;
+    const giftRepo = {
+      fetchOrderedByEvent: () => new Promise((r) => (resolveSlowFetch = r)),
+    };
+    const service = new GiftService({ store, bus, giftRepo, crypto, authService: {} });
+
+    store.setState({ sessionVersion: 1, currentEvent: { id: 1 }, currentPassword: "pw" });
+    const loadPromise = service.loadForCurrentEvent();
+
+    // 在查询完成前切换到新事项
+    store.setState({ sessionVersion: 2, currentEvent: { id: 2 }, gifts: [] });
+    resolveSlowFetch([{ id: 99, eventId: 1, encryptedData: crypto.encrypt({ name: "旧数据", amount: 1 }, "pw") }]);
+    await loadPromise;
+
+    assert.equal(store.get("gifts").length, 0);
+  });
+
+  it("EventBus 与 Registry 基本契约", () => {
+    const bus = new EventBus();
+    let seen = 0;
+    const off = bus.on(APP_EVENTS.PAGE_CHANGED, ({ page }) => (seen = page));
+    bus.emit(APP_EVENTS.PAGE_CHANGED, { page: 2 });
+    off();
+    bus.emit(APP_EVENTS.PAGE_CHANGED, { page: 5 });
+    assert.equal(seen, 2);
+
+    const reg = new Registry("demo").register("a", { id: "a" });
+    assert.equal(reg.has("a"), true);
+    assert.deepEqual(reg.get("a"), { id: "a" });
+  });
+});

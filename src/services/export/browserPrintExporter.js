@@ -1,0 +1,276 @@
+import { CONFIG } from "../../config/constants.js";
+import { getTheme } from "../../config/themes.js";
+import { getItemsPerPage, mergePrintOptions } from "../../domain/event.js";
+import { formatPositionLabel } from "../../domain/pagination.js";
+import { formatRemarkText, hasRemarkData } from "../../domain/remark.js";
+import { computeStatistics } from "../../domain/stats.js";
+import { formatLocalDateTime, getEventDateInfo } from "../../shared/date.js";
+import { escapeHtml } from "../../shared/escape.js";
+import { formatCurrency, fromCents, toCents } from "../../shared/money.js";
+import { buildGiftBookRows } from "../../ui/giftBookGrid.js";
+
+function appendAppendixPages(printView, activeGifts, itemsPerPage, partIndex, totalParts, generatedAt) {
+  const withRemarks = activeGifts
+    .map((g, idx) => ({ gift: g, indexLabel: formatPositionLabel(idx, itemsPerPage) }))
+    .filter(({ gift }) => gift.data && hasRemarkData(gift.data));
+
+  if (withRemarks.length === 0) return;
+
+  const ruler = document.createElement("div");
+  ruler.style.cssText = `
+    position: absolute; top: -9999px; left: -9999px; visibility: hidden;
+    font-family: "KaiTi", "楷体", serif; font-weight: bold; letter-spacing: 2px;
+    word-break: break-word; padding: 8px; line-height: 2em; width: 103.14mm;
+  `;
+  document.body.appendChild(ruler);
+
+  try {
+    const MAX_HEIGHT = 710;
+    const HEADER_HEIGHT = 120;
+    const ROW_BORDER = 4;
+
+    const measureHeight = (text) => {
+      ruler.textContent = "";
+      ruler.innerHTML = escapeHtml(text || " ")
+        .replace(/\n/g, "<br>")
+        .replace(/  /g, "&nbsp; ");
+      return ruler.scrollHeight;
+    };
+
+    const splitFitting = (fullText, availableHeight) => {
+      if (measureHeight(fullText) <= availableHeight) return [fullText, ""];
+      let low = 0;
+      let high = fullText.length;
+      let best = 0;
+      while (low <= high) {
+        const mid = Math.floor((low + high) / 2);
+        if (measureHeight(fullText.slice(0, mid)) <= availableHeight) {
+          best = mid;
+          low = mid + 1;
+        } else {
+          high = mid - 1;
+        }
+      }
+      let splitIdx = best;
+      const breakChars = new Set([" ", ",", "，", ".", "。", ";", "；", "!", "！", "?", "？", "\n"]);
+      for (let i = best - 1; i > best / 2; i--) {
+        if (breakChars.has(fullText[i])) {
+          splitIdx = i + 1;
+          break;
+        }
+      }
+      if (splitIdx === 0 && fullText.length > 0) splitIdx = 1;
+      return [fullText.slice(0, splitIdx), fullText.slice(splitIdx)];
+    };
+
+    const pages = [];
+    let currentItems = [];
+    let remainingHeight = MAX_HEIGHT - HEADER_HEIGHT - 100;
+
+    for (const item of withRemarks) {
+      let remainingText = formatRemarkText(item.gift.data.remarkData, " / ");
+      let isFirst = true;
+      while (remainingText.length > 0) {
+        if (remainingHeight <= 50 && currentItems.length > 0) {
+          pages.push(currentItems);
+          currentItems = [];
+          remainingHeight = MAX_HEIGHT - HEADER_HEIGHT;
+        }
+        const [fit, rest] = splitFitting(remainingText, remainingHeight);
+        if (fit.length > 0) {
+          const chunkHeight = measureHeight(fit) + ROW_BORDER;
+          currentItems.push({ ...item, remarkText: fit, isContinuation: !isFirst });
+          remainingHeight -= chunkHeight;
+          isFirst = false;
+        }
+        remainingText = rest;
+        if (rest.length > 0) {
+          if (currentItems.length > 0) pages.push(currentItems);
+          currentItems = [];
+          remainingHeight = MAX_HEIGHT - HEADER_HEIGHT;
+        }
+      }
+    }
+    if (currentItems.length > 0) pages.push(currentItems);
+
+    const partInfo = partIndex ? `P${partIndex}/P${totalParts}` : "";
+    pages.forEach((pageItems, pageIdx) => {
+      const pageEl = document.createElement("div");
+      pageEl.className = "print-page";
+
+      const rowsHtml = pageItems
+        .map((row) => {
+          const name = escapeHtml(row.gift.data.name);
+          const pos = escapeHtml(row.isContinuation ? " (续上)" : row.indexLabel);
+          const remark = escapeHtml(row.remarkText || "无").replace(/\n/g, "<br>");
+          return `<tr><td>${name}</td><td>${pos}</td><td class="text-left">${remark}</td></tr>`;
+        })
+        .join("");
+
+      pageEl.innerHTML = `
+        ${pageIdx === 0 ? '<h1 class="print-header">附录：宾客备注</h1>' : ""}
+        <table class="print-appendix-table text-lg" style="line-height: 2em;">
+          <thead><tr><th>姓名</th><th>记录位置</th><th>备注信息</th></tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+        <div class="print-footer">
+          <p>生成日期: ${escapeHtml(generatedAt)}</p>
+          <p class="print-page-number">备注附录 第 ${pageIdx + 1} / ${pages.length} 页</p>
+          <div class="print-footer-totals">${escapeHtml(partInfo)}</div>
+        </div>`;
+      printView.appendChild(pageEl);
+    });
+  } finally {
+    document.body.removeChild(ruler);
+  }
+}
+
+function appendSummaryPage(printView, event, activeGifts, partIndex, grandTotalAmount, grandTotalGivers) {
+  if (activeGifts.length === 0) return;
+
+  const stats = computeStatistics(activeGifts);
+  const dateInfo = getEventDateInfo(event.startDateTime);
+
+  const tableRows = Object.entries(stats.byTypeDetail)
+    .filter(([, detail]) => detail.count > 0)
+    .map(
+      ([type, detail]) =>
+        `<tr><td>${escapeHtml(type)}</td><td>${detail.count} 人</td><td>${escapeHtml(formatCurrency(detail.amount))}</td></tr>`
+    )
+    .join("");
+
+  const totalRowsHtml = partIndex
+    ? `
+      <tr class="themed-text"><td>本部分总计</td><td>${stats.totalGivers} 人</td><td>${escapeHtml(formatCurrency(stats.totalAmount))}</td></tr>
+      <tr class="themed-text"><td>事项总金额</td><td>${grandTotalGivers} 人</td><td>${escapeHtml(formatCurrency(grandTotalAmount))}</td></tr>`
+    : `<tr><td>总计</td><td>${stats.totalGivers} 人</td><td>${escapeHtml(formatCurrency(stats.totalAmount))}</td></tr>`;
+
+  const summaryPage = document.createElement("div");
+  summaryPage.className = "print-page";
+  summaryPage.innerHTML = `
+    <h1 class="print-header">总 计</h1>
+    <table class="print-appendix-table text-xl" style="line-height: 2em; margin-top: 20px;">
+      <thead>
+        <tr><th style="width: 20%;">送礼方式</th><th style="width: 20%;">人数</th><th>总金额</th></tr>
+      </thead>
+      <tbody>
+        ${tableRows}
+        ${totalRowsHtml}
+      </tbody>
+    </table>
+    <div class="w-[90%] mx-auto flex justify-end mt-20 pr-20">
+      <div class="text-center space-y-2 font-bold text-2xl">
+        ${event.recorder ? `<p>记账人:  ${escapeHtml(event.recorder)}</p>` : ""}
+        <p>${escapeHtml(dateInfo.formattedDisplay)}</p>
+      </div>
+    </div>`;
+  printView.appendChild(summaryPage);
+}
+
+/**
+ * 创建浏览器原生打印 / 另存为 PDF 导出器插件
+ */
+export function createBrowserPrintExporter() {
+  return {
+    id: "browser",
+    export({ event, giftsSubset, partIndex, totalParts, grandTotalAmount, grandTotalGivers }) {
+      const activeGifts = giftsSubset.filter((g) => g.data && !g.data.abolished);
+      if (activeGifts.length === 0) {
+        return Promise.resolve({ ok: false, info: "该部分没有有效的礼金记录。" });
+      }
+
+      return new Promise((resolve) => {
+        const existing = document.getElementById("print-view");
+        if (existing) existing.remove();
+
+        const printView = document.createElement("div");
+        printView.id = "print-view";
+        printView.className = "absolute top-0 left-[-9999px]";
+
+        const printOptions = mergePrintOptions(event.printOptions);
+        const dateInfo = getEventDateInfo(event.startDateTime);
+        const itemsPerPage = getItemsPerPage(event);
+        const typeLabel = getTheme(event.theme).giftLabel;
+        const generatedAt = formatLocalDateTime();
+
+        // 修复旧版模板字符串漏写 "$" 导致 "{partIndex ? ...}" 原样输出的问题
+        document.title = `${event.name}礼金记录${partIndex ? `-P${partIndex}` : ""}-${dateInfo.localeDate}`;
+
+        // 1. 封面页
+        if (printOptions.printCover) {
+          const coverPage = document.createElement("div");
+          coverPage.className = "print-page print-cover-page";
+          coverPage.innerHTML = `
+            <div class="print-cover">
+              ${printOptions.showCoverTitle ? `<p>${escapeHtml(event.name)}</p><p>${escapeHtml(dateInfo.formattedDisplay)}</p>` : ""}
+              ${printOptions.showCoverTitle && partIndex ? `<p class="absolute top-[25mm] left-[30mm] !text-6xl">P${partIndex}</p>` : ""}
+            </div>`;
+          printView.appendChild(coverPage);
+        }
+
+        // 2. 正文礼簿页
+        const totalPages = Math.ceil(activeGifts.length / itemsPerPage) || 1;
+        const partInfo = partIndex ? `( P${partIndex}/P${totalParts} )` : "";
+
+        for (let i = 0; i < totalPages; i++) {
+          const pageGifts = activeGifts.slice(i * itemsPerPage, (i + 1) * itemsPerPage);
+          const pageEl = document.createElement("div");
+          pageEl.className = "print-page";
+
+          const content = document.createElement("div");
+          content.className = "print-book-content";
+          content.appendChild(
+            buildGiftBookRows({
+              items: pageGifts,
+              itemsPerPage,
+              typeLabel,
+              mode: "print",
+            })
+          );
+          pageEl.appendChild(content);
+
+          const subtotalCents = pageGifts.reduce((sum, g) => sum + toCents(g.data?.amount), 0);
+          const footer = document.createElement("div");
+          footer.className = "print-footer";
+          footer.innerHTML = `
+            <p>生成日期: ${escapeHtml(generatedAt)}</p>
+            <p class="print-page-number">第 ${i + 1} / ${totalPages} 页 ${escapeHtml(partInfo)}</p>
+            <div class="print-footer-totals">
+              <span class="total-amount-print">本页小计: ${escapeHtml(formatCurrency(fromCents(subtotalCents)))}</span>
+            </div>`;
+          pageEl.appendChild(footer);
+          printView.appendChild(pageEl);
+        }
+
+        // 3. 备注附录 & 总计页
+        if (printOptions.printAppendix) {
+          appendAppendixPages(printView, activeGifts, itemsPerPage, partIndex, totalParts, generatedAt);
+        }
+        if (printOptions.printSummary) {
+          appendSummaryPage(printView, event, activeGifts, partIndex, grandTotalAmount, grandTotalGivers);
+        }
+
+        // 4. 封底页
+        if (printOptions.printEndPage) {
+          const backPage = document.createElement("div");
+          backPage.className = "print-page print-cover-page";
+          backPage.innerHTML = `<div class="print-back-cover"></div>`;
+          printView.appendChild(backPage);
+        }
+
+        document.body.appendChild(printView);
+        document.body.classList.add("printing");
+
+        setTimeout(() => {
+          window.print();
+          setTimeout(() => {
+            document.body.classList.remove("printing");
+            printView.remove();
+            document.title = CONFIG.APP_NAME;
+            resolve({ ok: true });
+          }, 500);
+        }, 1000);
+      });
+    },
+  };
+}

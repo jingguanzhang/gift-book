@@ -1,0 +1,84 @@
+/* ==================== 基础与主题组件 ==================== */
+body {
+  font-family: "Inter", "Microsoft YaHei", sans-serif;
+}
+
+.themed-edit-area {
+  background-color: var(--primary-bg-light);
+  border: 1px solid var(--primary-border-color);
+  padding: 1rem;
+  border-radius: 0.5rem;
+  width: 100%;
+}
+
+input[type="checkbox"] {
+  accent-color: var(--button-bg-color);
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+.themed-header {
+  color: var(--header-text-color);
+}
+
+.themed-button-primary {
+  background-color: var(--button-bg-color);
+  color: white;
+}
+
+.themed-button-primary:hover {
+  background-color: var(--button-bg-hover);
+}
+
+.themed-button-secondary {
+  border-color: var(--button-border-color);
+  color: var(--button-text-color);
+}
+
+.themed-button-secondary:hover {
+  background-color: var(--link-hover-bg);
+}
+
+.themed-ring:focus {
+  --tw-ring-color: var(--primary-ring-color) !important;
+}
+
+.themed-text-radio {
+  color: var(--button-text-color);
+}
+
+.themed-text {
+  color: var(--total-text-color);
+}
+
+.themed-link-hover:hover {
+  background-color: var(--link-hover-bg);
+}
+
+.themed-dropdown-text {
+  color: var(--primary-text-color);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.themed-dropdown-text:hover {
+  color: var(--primary-color-hover);
+}
+
+.peer:checked ~ .toggle-bg {
+  background-color: var(--button-bg-color);
+}
+
+.remark-preset-btn.themed-button-primary {
+  background-color: var(--primary-bg-light);
+  color: var(--primary-text-color);
+}

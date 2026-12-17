@@ -1,0 +1,238 @@
+/* ==================== 打印容器与媒体样式 ==================== */
+body.printing #app-container {
+  display: none;
+}
+
+#print-view {
+  visibility: hidden;
+}
+
+.print-book-content {
+  display: flex;
+  flex-direction: column;
+  border-top: 2px solid var(--primary-border-color);
+  flex: 1;
+}
+
+.print-book-content > .gift-book-row:first-child,
+.print-book-content > .gift-book-row:last-child {
+  flex: 1;
+  min-height: 0;
+}
+
+@media print {
+  :root {
+    --print-page-width: 210mm;
+    --print-page-height: 297mm;
+    --print-content-height: 188mm;
+    --print-padding-top: 9mm;
+    --print-padding-side: 9.5mm;
+    --print-footer-bottom: 12px;
+    --print-theme-color: var(--custom-print-theme-color, #ec403c);
+    --print-base-color: var(--custom-print-base-color, #1f2937);
+    --print-base-font: var(--custom-print-base-font, "KaiTi", "楷体", serif);
+  }
+
+  @page {
+    size: var(--print-page-height) var(--print-page-width);
+    margin: 0;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  #print-view,
+  #print-view * {
+    visibility: visible;
+  }
+
+  #print-view {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .gift-book-frame {
+    background-color: transparent;
+    border-color: var(--print-theme-color) !important;
+  }
+
+  .print-page {
+    page-break-after: always;
+    width: 100%;
+    height: 100%;
+    padding: var(--print-padding-top) var(--print-padding-side) 0;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    background: var(--custom-bg-image, url("../assets/bg.jpg")) center/contain no-repeat, var(--primary-bg-light);
+    overflow: hidden;
+    position: relative;
+    font-family: var(--print-base-font);
+    color: var(--print-base-color);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .print-cover-page {
+    padding: 0;
+    background: none;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .print-cover {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    text-align: center;
+    width: 100%;
+    height: 100%;
+    background: var(--custom-cover-image, url("../assets/cover1.jpg")) center/contain no-repeat, var(--primary-bg-light);
+    color: var(--cover-text-color);
+    font-family: var(--cover-text-font-family);
+    padding-bottom: 20mm;
+    box-sizing: border-box;
+    position: relative;
+  }
+
+  .print-cover p {
+    font-size: var(--cover-text-font-size);
+    letter-spacing: 4px;
+  }
+
+  .print-back-cover {
+    width: 100%;
+    height: 100%;
+    background: url("../assets/cover2.jpg") center/cover no-repeat;
+  }
+
+  .book-cell {
+    font-size: 18pt !important;
+    border-color: var(--print-theme-color) !important;
+    font-family: var(--print-base-font) !important;
+    color: var(--print-base-color);
+  }
+
+  .type-cell {
+    color: var(--custom-type-color, var(--type-color)) !important;
+    font-family: var(--custom-type-font, var(--type-font-family)) !important;
+    font-size: var(--custom-type-size, 18pt) !important;
+    font-weight: bold;
+  }
+
+  .name-cell .name {
+    color: var(--custom-name-color, var(--name-color)) !important;
+    font-family: var(--custom-name-font, var(--name-font-family)) !important;
+    font-size: var(--custom-name-size, 18pt) !important;
+    padding: 0;
+  }
+
+  .name-cell:hover {
+    background-color: transparent;
+  }
+
+  .amount-chinese {
+    color: var(--custom-amount-chinese-color, var(--amount-chinese-color)) !important;
+    font-family: var(--custom-amount-chinese-font, var(--amount-chinese-font-family)) !important;
+    font-size: var(--custom-amount-chinese-size, 18pt) !important;
+  }
+
+  .amount-numeric {
+    display: block;
+    color: var(--print-base-color, #333) !important;
+  }
+
+  .print-book-content {
+    border-top-color: var(--print-theme-color) !important;
+    height: var(--print-content-height) !important;
+    flex: none !important;
+    overflow: hidden !important;
+  }
+
+  .print-header {
+    text-align: center;
+    margin: 35px 0 0;
+    color: var(--print-theme-color);
+    font-family: var(--print-base-font);
+    font-weight: bold;
+    font-size: 38px;
+  }
+
+  .print-footer {
+    flex: 1;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    font-size: 17px;
+    padding: 0 0 var(--print-footer-bottom);
+    color: var(--print-base-color);
+    font-family: var(--print-base-font);
+    margin-top: auto;
+  }
+
+  .print-footer p {
+    margin: 3px 0;
+    flex: 1;
+  }
+
+  .print-footer-totals {
+    flex: 1;
+    text-align: right;
+  }
+
+  .print-footer .total-amount-print {
+    font-weight: bold;
+  }
+
+  .print-footer-totals .total-amount-print:not(:last-child) {
+    margin-right: 25px;
+  }
+
+  .print-page-number {
+    text-align: center;
+  }
+
+  .print-appendix-table {
+    width: 90%;
+    margin: 20px auto 0 auto;
+    text-align: center;
+    box-sizing: border-box;
+    line-height: 4.5em;
+  }
+
+  .print-appendix-table th,
+  .print-appendix-table td {
+    border: 2px solid var(--print-theme-color);
+    padding: 8px;
+    word-break: break-word;
+    font-family: var(--print-base-font);
+    font-weight: bold;
+    letter-spacing: 2px;
+  }
+
+  #print-view .print-appendix-table th {
+    color: var(--print-theme-color);
+    text-align: center !important;
+  }
+
+  #print-view .print-appendix-table td {
+    color: var(--print-base-color);
+  }
+
+  .print-appendix-table th:nth-child(3) {
+    width: 60%;
+  }
+
+  .theme-solemn #print-view {
+    filter: grayscale(100%);
+  }
+
+  .mark {
+    display: none;
+  }
+}

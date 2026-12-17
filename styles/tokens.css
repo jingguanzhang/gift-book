@@ -1,0 +1,62 @@
+/* ==================== 字体定义 ==================== */
+@font-face {
+  font-family: "Source Han Serif CN Heavy";
+  src: url("../assets/SourceHanSerifCN-Heavy.ttf") format("truetype");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ==================== 主题变量（新增皮肤同步更新 src/config/themes.js） ==================== */
+:root,
+.theme-festive {
+  --primary-color: #c00;
+  --primary-color-hover: #a00;
+  --primary-text-color: #c00;
+  --primary-bg-light: #fff2f2;
+  --primary-border-color: #ffaaaa;
+  --primary-ring-color: #ef4444;
+  --header-text-color: #b91c1c;
+  --button-bg-color: #dc2626;
+  --button-bg-hover: #b91c1c;
+  --button-border-color: #dc2626;
+  --button-text-color: #dc2626;
+  --link-hover-bg: #fee2e2;
+  --total-text-color: #ef4444;
+
+  /* 礼簿自定义样式变量 */
+  --gift-grid-columns: 12;
+  --name-font-size: var(--custom-name-size, 25px);
+  --name-color: var(--custom-name-color, #333);
+  --name-font-family: var(--custom-name-font, "KaiTi", "楷体", serif);
+
+  --type-font-size: var(--custom-type-size, 22px);
+  --type-color: var(--custom-type-color, #c00);
+  --type-font-family: var(--custom-type-font, "Source Han Serif CN Heavy", serif);
+
+  --amount-chinese-font-size: var(--custom-amount-chinese-size, 25px);
+  --amount-chinese-color: var(--custom-amount-chinese-color, #333);
+  --amount-chinese-font-family: var(--custom-amount-chinese-font, "KaiTi", "楷体", serif);
+
+  --cover-text-font-size: var(--custom-cover-text-size, 30px);
+  --cover-text-color: var(--custom-cover-text-color, #f5d4ab);
+  --cover-text-font-family: var(--custom-cover-text-font, "KaiTi", "楷体", serif);
+}
+
+.theme-solemn {
+  --primary-color: #374151;
+  --primary-color-hover: #1f2937;
+  --primary-text-color: #111827;
+  --primary-bg-light: #f3f4f6;
+  --primary-border-color: #d1d5db;
+  --primary-ring-color: #4b5563;
+  --header-text-color: #1f2937;
+  --button-bg-color: #4b5563;
+  --button-bg-hover: #374151;
+  --button-border-color: #4b5563;
+  --button-text-color: #4b5563;
+  --link-hover-bg: #e5e7eb;
+  --total-text-color: #374151;
+
+  --type-color: var(--custom-type-color, #374151);
+}
