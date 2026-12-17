@@ -1,4 +1,4 @@
-import { DEFAULT_THEME_ID } from "../config/themes.js";
+import { DEFAULT_THEME_ID, getTheme } from "../config/themes.js";
 import { getItemsPerPage } from "../domain/event.js";
 import { resolveFieldFontFamily, STYLE_FIELD_CONFIGS } from "../domain/style.js";
 import { revokeObjectUrl } from "../shared/download.js";
@@ -18,11 +18,32 @@ export class ThemeApplier {
     this.activeBgUrl = null;
     /** @type {string|null} */
     this.activeCoverUrl = null;
+    /** @type {Map<string, HTMLImageElement>} 保留已预加载的主题图片引用，避免重复请求或被 GC 中断 */
+    this.preloadedThemeImages = new Map();
     this._applyToken = 0;
   }
 
   applyTheme(themeId) {
-    document.body.className = `${this.baseBodyClass} ${themeId || DEFAULT_THEME_ID}`.trim();
+    const resolvedId = themeId || DEFAULT_THEME_ID;
+    document.body.className = `${this.baseBodyClass} ${resolvedId}`.trim();
+    this._preloadThemeAssets(resolvedId);
+  }
+
+  /**
+   * 按当前主题后台预加载并解码打印所需的背景/封面/封底图（仅加载当前主题，避免浪费其他主题流量）
+   * @param {string} themeId
+   */
+  _preloadThemeAssets(themeId) {
+    if (typeof Image === "undefined") return;
+    const assets = getTheme(themeId).assets;
+    for (const url of [assets.pageBg, assets.coverFront, assets.coverBack]) {
+      if (!url || this.preloadedThemeImages.has(url)) continue;
+      const img = new Image();
+      img.onload = () => img.decode?.().catch(() => {});
+      img.onerror = () => this.preloadedThemeImages.delete(url);
+      img.src = url;
+      this.preloadedThemeImages.set(url, img);
+    }
   }
 
   /**
@@ -75,9 +96,12 @@ export class ThemeApplier {
     this.activeBgUrl = bgUrl;
     if (bgUrl) {
       const preload = new Image();
+      preload.onload = () => preload.decode?.().catch(() => {});
       preload.src = bgUrl;
+      this.activeBgImg = preload;
       root.style.setProperty("--custom-bg-image", `url("${bgUrl}")`);
     } else {
+      this.activeBgImg = null;
       root.style.removeProperty("--custom-bg-image");
     }
 
@@ -85,9 +109,12 @@ export class ThemeApplier {
     this.activeCoverUrl = coverUrl;
     if (coverUrl) {
       const preload = new Image();
+      preload.onload = () => preload.decode?.().catch(() => {});
       preload.src = coverUrl;
+      this.activeCoverImg = preload;
       root.style.setProperty("--custom-cover-image", `url("${coverUrl}")`);
     } else {
+      this.activeCoverImg = null;
       root.style.removeProperty("--custom-cover-image");
     }
   }
@@ -99,6 +126,8 @@ export class ThemeApplier {
     revokeObjectUrl(this.activeCoverUrl);
     this.activeBgUrl = null;
     this.activeCoverUrl = null;
+    this.activeBgImg = null;
+    this.activeCoverImg = null;
 
     const props = [
       "--gift-grid-columns",

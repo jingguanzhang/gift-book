@@ -177,23 +177,72 @@ function extractCssUrl(cssValue) {
 }
 
 /**
- * 预加载打印所需背景/封面图片（带超时上限，避免因网络或首次解码导致打印背景空白）
- * @param {string[]} urls
- * @param {number} [timeoutMs=2000]
+ * 预加载单张图片并等待像素解码完成（避免首次打印预览出现背景空白）
+ * @param {string} url
  */
-function preloadImages(urls, timeoutMs = 2000) {
+function preloadAndDecodeImage(url) {
+  return new Promise((resolve) => {
+    if (!url || typeof Image === "undefined") {
+      resolve();
+      return;
+    }
+    const img = new Image();
+    let handled = false;
+    let decoding = false;
+    const done = () => {
+      if (handled) return;
+      handled = true;
+      resolve();
+    };
+    const onLoaded = () => {
+      if (handled || decoding) return;
+      decoding = true;
+      if (typeof img.decode === "function") {
+        img.decode().then(done, done);
+      } else {
+        done();
+      }
+    };
+    img.onload = onLoaded;
+    img.onerror = done;
+    img.src = url;
+    if (img.complete && img.naturalWidth > 0) {
+      onLoaded();
+    }
+  });
+}
+
+/**
+ * 等待打印所需图片（下载 + 解码）、网页字体就绪及下一帧绘制完成（带超时保护）
+ * @param {string[]} urls
+ * @param {number} [timeoutMs=4000]
+ */
+export async function waitForPrintResources(urls, timeoutMs = 4000) {
   const uniqueUrls = [...new Set(urls.filter(Boolean))];
-  if (uniqueUrls.length === 0) return Promise.resolve();
-  const loaders = uniqueUrls.map(
-    (url) =>
-      new Promise((resolve) => {
-        const img = new Image();
-        img.onload = () => resolve();
-        img.onerror = () => resolve();
-        img.src = url;
-      })
-  );
-  return Promise.race([Promise.all(loaders), new Promise((resolve) => setTimeout(resolve, timeoutMs))]);
+  const tasks = uniqueUrls.map(preloadAndDecodeImage);
+  if (typeof document !== "undefined" && document.fonts?.ready && typeof document.fonts.ready.then === "function") {
+    tasks.push(document.fonts.ready.catch(() => {}));
+  }
+  if (tasks.length > 0) {
+    let timer;
+    try {
+      await Promise.race([
+        Promise.all(tasks),
+        new Promise((resolve) => {
+          timer = setTimeout(resolve, timeoutMs);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  await new Promise((resolve) => {
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
+    } else {
+      setTimeout(resolve, 100);
+    }
+  });
 }
 
 /**
@@ -300,16 +349,14 @@ export function createBrowserPrintExporter() {
           assetsToPreload.push(theme.assets.coverBack);
         }
 
-        preloadImages(assetsToPreload).then(() => {
+        waitForPrintResources(assetsToPreload).then(() => {
+          window.print();
           setTimeout(() => {
-            window.print();
-            setTimeout(() => {
-              document.body.classList.remove("printing");
-              printView.remove();
-              document.title = CONFIG.APP_NAME;
-              resolve({ ok: true });
-            }, 500);
-          }, 300);
+            document.body.classList.remove("printing");
+            printView.remove();
+            document.title = CONFIG.APP_NAME;
+            resolve({ ok: true });
+          }, 500);
         });
       });
     },
