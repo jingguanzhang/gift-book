@@ -65,6 +65,8 @@ export function bindTimelineEvents({ container, history, modal, onBack }) {
         title: "历史记录快照",
         content,
         size: "sm",
+        // 右上角关闭应返回详情页而非连同详情/统计一并关闭（与底部「返回详情」一致）
+        onDismiss: onBack,
         actions: [
           {
             text: "返回详情",
