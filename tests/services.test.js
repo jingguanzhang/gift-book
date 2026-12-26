@@ -11,6 +11,9 @@ import {
   resolveRemarkDisplay,
   STYLE_FIELD_CONFIGS,
 } from "../src/domain/style.js";
+import { openGiftDetailModal } from "../src/features/giftDetail/giftDetailModal.js";
+import { bindTimelineEvents } from "../src/features/giftDetail/historyTimeline.js";
+import { openEditRemarksModal } from "../src/features/giftDetail/inlineEditors.js";
 import { HeaderView } from "../src/features/header/headerView.js";
 import { GiftService } from "../src/services/giftService.js";
 import { hasCacheApi, hasLocalFontsApi } from "../src/shared/env.js";
@@ -377,5 +380,97 @@ describe("GiftService 解密守卫与切换取消", () => {
       globalThis.document = prevDocument;
       globalThis.window = prevWindow;
     }
+  });
+});
+
+describe("统计与详情弹窗返回链路", () => {
+  it("从统计打开详情时，右上角关闭（onDismiss）与「返回统计」均返回统计，改等级后不丢返回入口", async () => {
+    const giftData = { name: "张三", amount: 100, type: "现金", guestLevel: 0, abolished: false, remarkData: {}, timestamp: 1735689600000 };
+    const store = { get: (key) => (key === "gifts" ? [{ id: "g1", data: giftData }] : undefined) };
+    const giftService = {
+      updateGuestLevel: async () => ({ ok: true, unchanged: false, newLevelName: "排序1", newIndex: 0 }),
+    };
+
+    const levelSelect = {
+      value: "100",
+      listeners: {},
+      addEventListener(ev, fn) {
+        this.listeners[ev] = fn;
+      },
+    };
+    const contentEl = {
+      querySelector: (sel) => (sel === "#guest-level-select" ? levelSelect : null),
+    };
+    const calls = [];
+    const modal = {
+      open: (opts) => {
+        calls.push(opts);
+        return { contentEl };
+      },
+    };
+
+    let returned = 0;
+    const onReturnStats = () => {
+      returned += 1;
+    };
+
+    openGiftDetailModal({ giftIndex: 0, fromStats: true, store, giftService, modal, notify: () => {}, onReturnStats });
+    assert.equal(calls.length, 1);
+    // 底部按钮仍是「返回统计」
+    assert.equal(calls[0].actions[0].text, "返回统计");
+    calls[0].actions[0].handler();
+    assert.equal(returned, 1);
+    // 右上角关闭走 onDismiss 返回统计，而非直接关掉全部弹窗
+    assert.equal(typeof calls[0].onDismiss, "function");
+    calls[0].onDismiss();
+    assert.equal(returned, 2);
+
+    // 修改宾客等级后重开的详情仍保留「返回统计」与 onDismiss 返回
+    await levelSelect.listeners.change();
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].actions[0].text, "返回统计");
+    assert.equal(typeof calls[1].onDismiss, "function");
+    calls[1].onDismiss();
+    assert.equal(returned, 3);
+
+    // 非统计来源打开详情时不注册返回回调（关闭即正常关闭）
+    openGiftDetailModal({ giftIndex: 0, fromStats: false, store, giftService, modal, notify: () => {}, onReturnStats });
+    assert.ok(!calls[2].onDismiss);
+  });
+
+  it("详情内嵌套弹窗（修改备注 / 历史快照）右上角关闭返回详情页", () => {
+    const calls = [];
+    const modal = {
+      open: (opts) => {
+        calls.push(opts);
+        return { contentEl: { querySelectorAll: () => [] } };
+      },
+    };
+    let back = 0;
+    const onBack = () => {
+      back += 1;
+    };
+
+    openEditRemarksModal({ giftIndex: 0, giftData: { remarkData: {} }, giftService: {}, modal, notify: () => {}, onBack });
+    assert.equal(calls[0].onDismiss, onBack);
+    calls[0].onDismiss();
+    assert.equal(back, 1);
+
+    const snapshotBtn = {
+      dataset: { historyIndex: "0" },
+      listeners: {},
+      addEventListener(ev, fn) {
+        this.listeners[ev] = fn;
+      },
+    };
+    const history = [
+      { timestamp: 1735689600000, changeLog: "首次录入", snapshot: { name: "张三", amount: 100, type: "现金", guestLevel: 0, remarkData: {} } },
+    ];
+    bindTimelineEvents({ container: { querySelectorAll: () => [snapshotBtn] }, history, modal, onBack });
+    snapshotBtn.listeners.click();
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].onDismiss, onBack);
+    calls[1].onDismiss();
+    assert.equal(back, 2);
   });
 });

@@ -136,6 +136,9 @@ export function openGiftDetailModal({ giftIndex, fromStats = false, store, giftS
     content: bodyHtml,
     size: hasHistory ? "lg" : "sm",
     focusPrimary: false,
+    // 从统计打开时，右上角关闭（ModalManager.dismiss）应返回统计弹窗而非直接关闭全部；
+    // 底部「返回统计」按钮走 keepOpen 回调，两条路径共用 onReturnStats、互不重复触发
+    onDismiss: fromStats ? () => onReturnStats?.() : undefined,
     actions,
   });
 
@@ -164,7 +167,7 @@ export function openGiftDetailModal({ giftIndex, fromStats = false, store, giftS
     const res = await giftService.updateGuestLevel(giftIndex, newLevel);
     if (res.ok && !res.unchanged) {
       notify(`宾客等级已更新为 "${res.newLevelName}"。`, "success");
-      openGiftDetailModal({ giftIndex: res.newIndex, fromStats: false, store, giftService, modal, notify, onReturnStats });
+      reopen(res.newIndex);
     } else if (res.cancelled) {
       reopen();
     } else if (res.error) {
